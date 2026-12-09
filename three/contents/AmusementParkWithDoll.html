@@ -1,0 +1,2350 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta name="Author" content="Sakamoto Takashi">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Amusement park(twilight)</title>
+		<style>
+		body			{ font-size: 120%; }
+		#droneControl	{ position: absolute; top: 5px; right: 10px; z-index: 2; }
+		#control		{ position: absolute; top: 5px; left:   5px; z-index: 1; }
+		#canvas			{ position: absolute; top: 0px; left:   0px; z-index: 0; }
+		th				{ text-align: left; }
+		td				{ padding: 5px; }
+		button			{ font-size: 90%; margin-left: 15px; }
+		input			{ margin-left: 10px; margin-right: 7px; }
+		label			{ margin-right: 10px; }
+		.slider-container { position: relative; width: 600px; }
+		#iSpeed			{ width: 100%; }
+		.ticks			{ margin-left: 10px; display: flex; justify-content: space-between; position: absolute; top: 16px; width: 100%; font-size: 80%; color: #333; }
+		</style>
+		<script type="importmap">
+		{
+		  "imports": {
+			"three": "https://unpkg.com/three@0.164.0/build/three.module.js",
+			"three/addons/": "https://unpkg.com/three@0.164.0/examples/jsm/"
+		  }
+		}
+		</script>
+	</head>
+	<body>
+		<div id="control">
+			<details>
+				<summary>全般設定</summary>
+				<table>
+					<tr>
+						<th>スピード</th>
+						<td>
+							<span class="slider-container" style="display: inline-block">
+								<input id="iSpeed" type="range" min="-10" max="20" step="1" value="1" list="tickmarks">
+								<div class="ticks"><span>-10</span><span>0</span><span>10</span><span>20</span></div>
+							</span>
+							<button id="bStop">Stop</button>
+						</td>
+					</tr>
+					<tr>
+						<th>カメラ</th>
+						<td>
+							<input type="radio" id="fix"    value="fix"    name="camera" checked><label for="fix"   >フリー</label>
+							<input type="radio" id="ferris" value="ferris" name="camera"        ><label for="ferris">観覧車</label>
+							<input type="radio" id="merry"  value="merry"  name="camera"        ><label for="merry" >メリーゴーラウンド</label>
+							<input type="radio" id="coffee" value="coffee" name="camera"        ><label for="coffee">コーヒーカップ</label>
+							<input type="radio" id="train"  value="train"  name="camera"        ><label for="train" >列車</label>
+							<input type="radio" id="drone"  value="drone"  name="camera"        ><label for="drone" >ドローン</label>
+						</td>
+					</tr>
+					<tr>
+						<th>時間</th>
+						<td>
+							<input type="radio" id="noon"    value="noon"    name="daypart" 　　　  ><label for="fix"   >昼</label>
+							<input type="radio" id="evening" value="evening" name="daypart" checked><label for="ferris">夕</label>
+							<input type="radio" id="night"   value="night"   name="daypart"        ><label for="merry" >夜</label>
+						</td>
+					</tr>
+				</table>
+			</details>
+		</div>
+		<div id="droneControl">
+			<details>
+				<summary>ドローン</summary>
+				<table>
+					<tr><th>前</th><td><input id="droneFB" type="range" min="-2" max="2" step="1" value="0"></td><th>後</th></tr>
+					<tr><th>左</th><td><input id="droneLR" type="range" min="-1" max="1" step="1" value="0"></td><th>右</th></tr>
+					<tr><th>上</th><td><input id="droneUD" type="range" min="-1" max="1" step="1" value="0"></td><th>下</th></tr>
+				</table>
+			</details>
+		</div>
+		<div id="canvas" style="width: 100%; height: 100%;"></div>
+		<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+		function getLogoTexture() {
+			const svg = `
+				<svg width="100%" height="100%" version="1.1" xml:space="preserve" xmlns="http://www.w3.org/2000/svg">
+				<defs>
+					<radialGradient id="GradientAyuSpot">
+						<stop offset="0%" stop-color="yellow" stop-opacity="100%"/>
+						<stop offset="40%" stop-color="yellow" stop-opacity="80%"/>
+						<stop offset="100%" stop-color="#c3d941" stop-opacity="0%"/>
+					</radialGradient>
+					<linearGradient id="GradientAyuBody" x1="0%" x2="100%" y1="0%" y2="100%" gradientUnits="objectBoundingBox">
+						<stop offset="0%" stop-color="#C3D941"/>
+						<stop offset="50%" stop-color="#C3D941"/>
+						<stop offset="70%" stop-color="white"/>
+					</linearGradient>
+					<linearGradient id="GradientDojo" x1="0%" x2="0%" y1="0%" y2="100%" gradientUnits="userSpaceOnUse">
+						<stop offset="0%" stop-color="white"/>
+						<stop offset="100%" stop-color="#3fb197"/>
+					</linearGradient>
+					<clipPath id="clipFrame">
+						<rect x="-50" y="-100" width="660" height="660" />
+					</clipPath>
+					<symbol id="atsugi">
+						<path fill="black" d="M 87.6,232.8 C 95.4,235.4 105.8,236.7 111,236.7 C 116.2,236.7 135.7,226.3 135.7,223.7 C 135.7,221.1 131.8,214.6 130.5,212 C 134.4,214.6 151.3,222.4 151.3,228.9 C 151.3,238 120.1,247.1 111,247.1 C 103.2,247.1 91.5,236.7 87.6,232.8 Z"/>
+						<path fill="black" d="M 133.1,215.9 C 131.8,214.6 129.2,212 126.6,212 C 121.4,212 116.2,249.7 116.2,258.8 C 116.2,266.6 118.8,293.9 125.3,300.4 C 126.6,301.7 126.6,304.3 125.3,305.6 C 124,306.9 121.4,306.9 118.8,305.6 C 116.2,304.3 116.2,303 114.9,301.7 C 108.4,295.2 104.5,269.2 104.5,258.8 C 104.5,251 107.1,212 120.1,209.4 C 120.1,209.4 124,208.1 125.3,208.1 C 127.9,208.1 134.4,214.6 134.4,214.6 Z"/>
+						<path fill="black" d="M 137,249.7 C 144.8,245.8 150,251 151.3,254.9 C 156.5,270.5 135.7,291.3 125.3,297.8 C 114.9,304.3 98,310.8 91.5,310.8 C 82.4,310.8 77.2,301.7 77.2,297.8 C 77.2,295.2 82.4,292.6 82.4,295.2 C 82.4,297.8 86.3,305.6 90.2,305.6 C 94.1,305.6 117.5,292.6 121.4,288.7 C 125.3,284.8 143.5,274.4 143.5,254.9 C 143.5,251 139.6,249.7 137,249.7 Z"/>
+						<path fill="black" d="M 77.2,297.8 C 77.2,278.3 122.7,254.9 146.1,254.9 C 155.2,254.9 181.2,266.6 181.2,287.4 C 182.5,319.9 144.8,323.8 131.8,323.8 C 138.3,323.8 169.5,306.9 169.5,287.4 C 169.5,270.5 156.5,261.4 146.1,261.4 C 131.8,261.4 82.4,291.3 82.4,295.2 Z"/>
+						<path fill="black" d="M 213.7,257.5 C 216.3,257.5 221.5,258.8 224.1,258.8 C 237.1,258.8 281.3,248.4 293,248.4 C 304.7,248.4 320.3,251 328.1,261.4 C 328.1,261.4 319,265.3 319,265.3 C 316.4,261.4 309.9,256.2 300.8,256.2 C 283.9,256.2 248.8,267.9 239.7,267.9 C 226.7,267.9 215,261.4 213.7,257.5 Z"/>
+						<path fill="url(#GradientDojo)" d="M 328.1,261.4 C 335.9,270.5 334.6,273.1 334.6,275.7 C 334.6,286.1 293,296.5 281.3,297.8 C 283.9,297.8 320.3,280.9 320.3,269.2 C 320.3,267.9 320.3,267.9 319,265.3 C 319,265.3 328.1,261.4 328.1,261.4 Z"/>
+						<path fill="url(#GradientDojo)" d="M 389.2,240.6 C 402.2,240.6 411.3,234.1 419.1,234.1 C 425.6,234.1 429.5,235.4 429.5,236.7 C 429.5,239.3 420.4,244.5 417.8,245.8 C 412.6,248.4 399.6,251 389.2,240.6 Z"/>
+						<path fill="url(#GradientDojo)" d="M 387.9,264 C 387.9,265.3 390.5,266.6 391.8,266.6 C 395.7,266.6 426.9,257.5 426.9,245.8 C 428.2,245.8 434.7,251 434.7,254.9 C 434.7,257.5 429.5,262.7 426.9,264 C 421.7,266.6 397,275.7 391.8,275.7 C 387.9,275.7 385.3,271.8 385.3,270.5 C 385.3,269.2 387.9,266.6 387.9,264 Z"/>
+						<path fill="url(#GradientDojo)" d="M 407.4,215.9 C 412.6,215.9 413.9,252.3 429.5,265.3 C 438.6,273.1 445.1,284.8 445.1,290 C 445.1,293.9 434.7,295.2 432.1,295.2 C 429.5,295.2 417.8,293.9 415.2,293.9 C 416.5,293.9 430.8,290 432.1,288.7 C 433.4,287.4 434.7,286.1 434.7,284.8 C 434.7,282.2 425.6,270.5 423,267.9 C 404.8,249.7 402.2,226.3 402.2,221.1 C 402.2,215.9 402.2,215.9 407.4,215.9 Z"/>
+						<path fill="url(#GradientDojo)" d="M 376.2,305.6 C 376.2,303 378.8,301.7 378.8,300.4 C 378.8,314.7 432.1,316 432.1,325.1 C 432.1,330.3 423,330.3 420.4,330.3 C 403.5,330.3 376.2,314.7 376.2,305.6 Z"/>
+						<path fill="url(#GradientDojo)" d="M 452.9,212 C 458.1,212 471.1,214.6 471.1,218.5 C 471.1,222.4 469.8,223.7 467.2,223.7 C 462,223.7 452.9,214.6 452.9,212 Z"/>
+						<path fill="url(#GradientDojo)" d="M 441.2,222.4 C 446.4,222.4 460.7,227.6 460.7,232.8 C 460.7,235.4 459.4,236.7 456.8,236.7 C 450.3,236.7 441.2,226.3 441.2,222.4 Z"/>
+					</symbol>
+					<symbol id="ayu" stroke="black" stroke-width="0.3" fill="#C3D941">
+						<path id="dorsFin" d="M 40,12 C 37,11 35,11.5 33,11.5 C 33,12 28,19 22,24 C 22,24 34,21 34,21 Z M 38,15 L 33,14 M 37,18 L 31,17"/>
+						<path id="pelvFin" d="M 12,29 C 6,33 16,34 21,31 Z"/>
+						<path id="analFin" d="M 27,31 C 33,33 41,32 40,27 Z"/>
+						<path id="body" fill="url(#GradientAyuBody)" d="M 9,25 C 37,26 45,-4 59,1 C 58,3 57,6 57,6 C 60,5 62,4 62,4 C 67,9 43,41 8,29 L 7,27 Z">
+							<animate id="anime_body1" begin="0s;anime_body2.end" attributeName="d" dur="1s" fill="freeze"
+								to="M 9,25 C 37,26 45,-4 59,1 C 58,3 57,6 57,6 C 57,6 59,1 59,1 C 68,6 43,41 8,29 L 7,27 Z"/>
+							<animate id="anime_body2" begin="anime_body1.end"    attributeName="d" dur="1s"
+								to="M 9,25 C 37,26 45,-4 59,1 C 58,3 57,6 57,6 C 60,5 62,4 62,4 C 67,9 43,41 8,29 L 7,27 Z"/>
+						</path>
+						<ellipse stroke="none" cx="0" cy="0" rx="3" ry="6" fill="url(#GradientAyuSpot)" transform="translate(44,16) rotate(-35)"/>
+						<path id="tailFin" d="M 9.1,25 C 7,24 5,22 2,20 C 3,22 4,24 5,26 C 3,29 2,31 0,34 C 3,32 5,31 8.1,29 M 4.5,24 L 6.5,25 M 6.5,27 L 4.7,27 M 5.5,28.5 L 2.8,30"/>
+						<path id="erabuta" d="M 50,15 C 47,14 46,9 47,7 C 46,9 47,14 50,15"/>
+						<path id="pectFin" d="M 51,16 L 46,18 C 46,21 48,27 51,27 C 51,27 54,18 54,18 M 50,19 L 47,21 M 51,20 L 49,25">
+							<animate id="anime_pectFin1" begin="0s;anime_pectFin2.end" attributeName="d" dur="0.2s" fill="freeze"
+								to="M 51,16 L 49,19 C 49,21 51,28 54,26 C 55,24 55,20 54,18 M 51,18 L 50,21 M 52,20 L 52,24"/>
+							<animate id="anime_pectFin2" begin="anime_pectFin1.end"    attributeName="d" dur="0.3s"
+								to="M 51,16 L 46,18 C 46,21 48,27 51,27 C 51,27 54,18 54,18 M 50,19 L 47,21 M 51,20 L 49,25"/>
+						</path>
+						<path id="eye" fill= "black" d="M 50,8 C 50,6.7 52,6.7 52,8 C 52,9.3 50,9.3 50,8 Z"/>
+					</symbol>
+					<symbol id="zero">
+						<path	stroke="black" stroke-width="0" fill="black"
+								d="M 258,98 L 306,98 C 314,98 322,106 322,114 L 322,194 C 322,202 314,210 306,210 L 258,210 C 250,210 242,202 242,194 L 242,114 C 242,106 250,98 258,98 L 258,114 L 258,194 L 306,194 L 306,114 L 258,114 Z"/>
+					</symbol>
+					<symbol id="one">
+						<path	stroke="black" stroke-width="0" fill="url(#GradientDojo)"
+								d="M 264,346 C 280,346 280,346 280,362 L 280,442 L 296,442 L 296,410 C 296,402 312,402 312,410 L 312,442 C 312,458 312,458 296,458 L 240,458 C 232,458 232,442 240,442 L 264,442 L 264,362 L 240,362 C 232,362 232,346 240,346 Z"/>
+					</symbol>
+					<symbol id="circleText1_4">
+						<path id="textPath1_4" stroke-width="0" fill="none" d="M 274,34 A 240,240 0 0 1 514,274"/>
+						<text font-size="22" stroke-width="0.2" textLength="360">
+							<textPath href="#textPath1_4">CoderDojo ATSUGI SINCE 2018</textPath>
+						</text>
+					</symbol>
+					<symbol id="circleText">
+						<g stroke="white" fill="white">
+						<use href="#circleText1_4"/>
+						<use href="#circleText1_4" transform="rotate( 90 274,274)"/>
+						<use href="#circleText1_4" transform="rotate(180 274,274)"/>
+						<use href="#circleText1_4" transform="rotate(270 274,274)"/>
+							<animateTransform attributeName="transform" type="rotate" from="0 274,274" to="-360 274,274" dur="60s" repeatCount="indefinite"/>
+						</g>
+					</symbol>
+					<symbol id="CoderDojoAtsugi">
+						<path	stroke="black" stroke-width="0" fill="black"			  d="M 274,34 A 240,240 0 1,1 274,514 Z"/>
+						<path	stroke="black" stroke-width="0" fill="url(#GradientDojo)" d="M 274,34 A 240,240 0 1,0 274,514 Z"/>
+						<circle	stroke="black" stroke-width="0" fill="url(#GradientDojo)" cx="274" cy="154" r="120"/>
+						<use href="#zero"/>
+						<circle	stroke="black" stroke-width="0" fill="black" cx="274" cy="394" r="120"/>
+						<use href="#one"/>
+						<circle	stroke="black" stroke-width="30" fill="none"  cx="274" cy="274" r="248"/>
+						<use href="#circleText"/>
+					</symbol>
+					<symbol id="Normal" viewBox="-5 -5 580 580" clip-path="url(#clipFrame)">
+						<use href="#CoderDojoAtsugi"/>
+						<use href="#atsugi"/>
+						<use href="#ayu" transform="translate(145, 330) scale(6.5,6.5)"/>
+					</symbol>
+				</defs>
+				<svg width="100%" height="100%" version="1.1" xml:space="preserve">
+				<use href="#Normal"/>
+				</svg>
+				</svg>
+			`;
+			return new Promise((resolve, reject) => {
+				const blob = new Blob([svg], { type: 'image/svg+xml' });
+				const url = URL.createObjectURL(blob);
+				const img = new Image();
+				img.onload = () => {
+					const canvas = document.createElement('canvas');
+					canvas.width = img.width*8;
+					canvas.height = img.height*16;
+					const ctx = canvas.getContext('2d');
+					ctx.fillStyle = "white";
+					ctx.fillRect(0, 0, canvas.width, canvas.height);
+					ctx.drawImage(img, 0, 0);
+					URL.revokeObjectURL(url);
+					resolve(new THREE.CanvasTexture(canvas));
+				};
+				img.onerror = reject;
+				img.src = url;
+			});
+		}
+
+		const logoTexture = await getLogoTexture();
+		logoTexture.center.set(0.5, 0.5);
+		logoTexture.rotation = Math.PI*1/2;
+
+/*=>*/
+
+		class Animatable {
+			getDefaultPartName() { throw new Error('getDefaultPart() must be implemented'); }
+			getPart(name) { throw new Error('getPart(name) must be implemented'); }
+			getObject() { throw new Error('getObject() must be implemented');  }
+			getPartParameterRaw(partName) {
+				const part = this.getPart(partName);
+				if (part === null) { return null; }
+				return {
+					name: partName,
+					rx: part.rotation.x/Math.PI*180,
+					ry: part.rotation.y/Math.PI*180,
+					rz: part.rotation.z/Math.PI*180,
+					mx: part.position.x*100,
+					my: part.position.y*100,
+					mz: part.position.z*100
+				};
+			}
+			setDefault(partNames) {
+				this.partMap = new Map();
+				partNames.forEach((partName) => {
+					const param = this.getPartParameterRaw(partName);
+					if (param !== null) { this.partMap.set(param.name, param); }
+				});
+			}
+			
+			movePart(partName, command, delta) {
+				const part = this.getPart(partName);
+				if (part === null) { return; }
+				switch (command) {
+				case 'RX': part.rotation.x = (delta + this.partMap.get(partName).rx)/180*Math.PI; return;
+				case 'RY': part.rotation.y = (delta + this.partMap.get(partName).ry)/180*Math.PI; return;
+				case 'RZ': part.rotation.z = (delta + this.partMap.get(partName).rz)/180*Math.PI; return;
+				case 'MX': part.position.x = (delta + this.partMap.get(partName).mx)/100; return;
+				case 'MY': part.position.y = (delta + this.partMap.get(partName).my)/100; return;
+				case 'MZ': part.position.z = (delta + this.partMap.get(partName).mz)/100; return;
+				}
+			}
+			getPartParameter(partName) {
+				const part = this.getPart(partName);
+				if (part === null) { return null; }
+				return {
+					name: partName,
+					rx: part.rotation.x/Math.PI*180 - this.partMap.get(partName).rx,
+					ry: part.rotation.y/Math.PI*180 - this.partMap.get(partName).ry,
+					rz: part.rotation.z/Math.PI*180 - this.partMap.get(partName).rz,
+					mx: part.position.x*100 - this.partMap.get(partName).mx,
+					my: part.position.y*100 - this.partMap.get(partName).my,
+					mz: part.position.z*100 - this.partMap.get(partName).mz
+				};
+			}
+			getAllParameter() {
+				const data = [];
+				for (let i = 0; i < this.data.length; ++i) { data.push(this.getPartParameter(this.data[i])); }
+				return data;
+			}
+			setAllParameter(param) {
+				param.forEach((data) => {
+					const part = this.getPart(data.name);
+					if (part === null) { return; }
+					part.rotation.set(
+						(data.rx + this.partMap.get(data.name).rx)/180*Math.PI,
+						(data.ry + this.partMap.get(data.name).ry)/180*Math.PI,
+						(data.rz + this.partMap.get(data.name).rz)/180*Math.PI
+					);
+					if (data.mx == null) { return; }
+					part.position.set(
+						(data.mx + this.partMap.get(data.name).mx)/100,
+						(data.my + this.partMap.get(data.name).my)/100,
+						(data.mz + this.partMap.get(data.name).mz)/100
+					);
+				});
+			}
+			getAllParameterDiff(param) {
+				const result = [];
+				param.forEach((data) => {
+					const part = this.getPart(data.name);
+					if (part === null) { return; }
+					result.push({
+						name: data.name,
+						rx: data.rx/180*Math.PI - part.rotation.x - this.partMap.get(data.name).rx,
+						ry: data.ry/180*Math.PI - part.rotation.y - this.partMap.get(data.name).ry,
+						rz: data.rz/180*Math.PI - part.rotation.z - this.partMap.get(data.name).rz,
+						mx: data.mx/100 - part.position.x - this.partMap.get(data.name).mx,
+						my: data.my/100 - part.position.y - this.partMap.get(data.name).my,
+						mz: data.mz/100 - part.position.z - this.partMap.get(data.name).mz
+					});
+				});
+				return result;
+			}
+			addAllParameter(param, delta) {
+				param.forEach((data) => {
+					const part = this.getPart(data.name);
+					if (part === null) { return; }
+					part.rotation.set(
+						part.rotation.x + data.rx*delta/180*Math.PI,
+						part.rotation.y + data.ry*delta/180*Math.PI,
+						part.rotation.z + data.rz*delta/180*Math.PI
+					);
+					if (data.mx == null) { return; }
+					part.position.set(
+						part.position.x + data.mx*delta/100,
+						part.position.y + data.my*delta/100,
+						part.position.z + data.mz*delta/100
+					);
+				});
+			}
+		}
+
+		class Doll extends Animatable {
+			#debug = false;
+
+			setName(g, name) {
+				g.traverse((child) => {
+					if (child.isMesh && (child.name == null || child.name.length == 0)) { child.name = name; }
+				});
+			}
+			createTextureFace() {
+				const canvas = document.createElement('canvas');
+				canvas.width = 512;
+				canvas.height = 256;
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+				ctx.beginPath();
+				ctx.ellipse(100, 128, 17, 10, 0, 0, Math.PI*2);
+				ctx.ellipse(156, 128, 17, 10, 0, 0, Math.PI*2);
+				ctx.fillStyle = '#202020';
+				ctx.fill();
+
+				ctx.beginPath();
+				ctx.ellipse(128, 160, 40, 30, 0, 0.3, Math.PI-0.3);
+				ctx.fillStyle = '#ff2020';
+				ctx.fill();
+				
+				ctx.beginPath();
+				ctx.moveTo(  0,   0);
+				ctx.lineTo(  0, 150);
+				ctx.lineTo(100,  85);
+				ctx.lineTo(156, 100);
+				ctx.lineTo(256, 130);
+				ctx.lineTo(384, 210);
+				ctx.lineTo(512, 150);
+				ctx.lineTo(512,   0);
+				ctx.closePath();
+				ctx.fillStyle = '#202020';
+				ctx.fill();
+
+				const texture = new THREE.CanvasTexture(canvas);
+				return texture;
+			}
+			createTextureFB(offset=0, point=80) {
+				const canvas = document.createElement('canvas');
+				canvas.width = 512;
+				canvas.height = 256;
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.font = `bold ${point}px sans-serif`;
+				ctx.fillStyle = '#000';
+				ctx.fillText('前', canvas.width*1/4, canvas.height/2+offset); 
+				ctx.fillText('後', canvas.width*3/4, canvas.height/2+offset); 
+				const texture = new THREE.CanvasTexture(canvas);
+				return texture;
+			}
+			createTextureIO() {
+				const canvas = document.createElement('canvas');
+				canvas.width = 512;
+				canvas.height = 256;
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.font = 'bold 80px sans-serif';
+				ctx.fillStyle = '#000';
+				ctx.fillText('内', canvas.width*1/4, canvas.height/2); 
+				ctx.fillText('外', canvas.width*3/4, canvas.height/2); 
+				const texture = new THREE.CanvasTexture(canvas);
+				return texture;
+			}
+			createHead() {
+				const mat = this.skin.clone();
+				mat.map = (this.#debug)?this.createTextureFB():this.createTextureFace();
+				const g = new THREE.Group();
+				const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.16), mat);
+				m1.scale.set(0.8,1.0,0.9);
+				m1.position.y = 0.16;
+				const m2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.1), this.skin);
+				m2.scale.set(1,1,0.8);
+				m2.rotation.z = Math.PI/2+0.1;
+				m2.position.set(-0.085, 0.14, 0.02);
+				const m3 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.1), this.skin);
+				m3.scale.set(1,1,0.8);
+				m3.rotation.z = Math.PI/2-0.1;
+				m3.position.set(0.085, 0.14, 0.02);
+				g.add(m1, m2, m3);
+				return g;
+			}
+			createLeftHand() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.05), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				m0.position.set(0, 0, 0);
+				const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 16, 0, Math.PI*2, 0, Math.PI*3/4), this.skin);
+				m1.scale.set(0.5, 1, 1);
+				m1.position.set(0.01, -0.06, 0);
+				const m2 = new THREE.Mesh(new THREE.SphereGeometry(0.05), this.skin);
+				m2.scale.set(0.9, 0.8, 1);
+				m2.position.set(-0.005, -0.09, 0);
+				g.add(m0, m1, m2);
+				return g;
+			}
+			createRightHand() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.05), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				m0.position.set(0, 0, 0);
+				const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 16, 0, Math.PI*2, 0, Math.PI*3/4), this.skin);
+				m1.scale.set(0.5, 1, 1);
+				m1.position.set(-0.01, -0.06, 0);
+				const m2 = new THREE.Mesh(new THREE.SphereGeometry(0.05), this.skin);
+				m2.scale.set(0.9, 0.8, 1);
+				m2.position.set(0.005, -0.09, 0);
+				g.add(m0, m1, m2);
+				return g;
+			}
+			createLeftForearm() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone(); 
+					mat.map = this.createTextureIO();
+				}
+				
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.07), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.26), mat);
+				m1.scale.set(0.9, 1, 1);
+				m1.rotation.y = Math.PI;
+				m1.position.set(0, -0.13, 0);
+				this.leftHand = this.createLeftHand(this.skin);
+				this.setName(this.leftHand, this.NAME_LEFTHAND);
+				this.leftHand.position.set(0, -0.26, 0);
+				g.add(m0, m1, this.leftHand);
+				return g;
+			}
+			createRightForearm() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone(); 
+					mat.map = this.createTextureIO();
+				}
+
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.07), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.26), mat);
+				m1.scale.set(0.9, 1, 1);
+				m1.position.set(0, -0.13, 0);
+				this.rightHand = this.createRightHand(this.skin);
+				this.setName(this.rightHand, this.NAME_RIGHTHAND);
+				this.rightHand.position.set(0, -0.26, 0);
+				g.add(m0, m1, this.rightHand);
+				return g;
+			}
+			createLeftArm() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureIO();
+				}
+				
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.3), mat);
+				m1.scale.set(0.9, 1, 1);
+				m1.rotation.y = Math.PI;
+				m1.position.set(0, -0.15, 0);
+				this.leftForearm = this.createLeftForearm(this.skin);
+				this.setName(this.leftForearm, this.NAME_LEFTFOREARM);
+				this.leftForearm.position.set(0, -0.3, 0);
+				g.add(m0, m1, this.leftForearm);
+				if (!this.#debug) {	
+					const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.shirt);
+					m0.scale.set(0.9*1.05, 1*1.05, 1*1.05);
+					const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.24), this.shirt);
+					m1.scale.set(0.9*1.05, 1, 1*1.05);
+					m1.rotation.y = Math.PI;
+					m1.position.set(0, -0.12, 0);
+					g.add(m0, m1);
+				}
+				return g;
+			}
+			createRightArm() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureIO();
+				}
+				
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.skin);
+				m0.scale.set(0.9, 1, 1);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.3), mat);
+				m1.scale.set(0.9, 1, 1);
+				m1.position.set(0, -0.15, 0);
+				this.rightForearm = this.createRightForearm(this.skin);
+				this.setName(this.rightForearm, this.NAME_RIGHTFOREARM);
+				this.rightForearm.position.set(0, -0.3, 0);
+				g.add(m0, m1, this.rightForearm);
+				if (!this.#debug) {	
+					const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.shirt);
+					m0.scale.set(0.9*1.05, 1*1.05, 1*1.05);
+					const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.24), this.shirt);
+					m1.scale.set(0.9*1.05, 1, 1*1.05);
+					m1.rotation.y = Math.PI;
+					m1.position.set(0, -0.12, 0);
+					g.add(m0, m1);
+				}
+				return g;
+			}
+			createFoot() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.05), this.skin);
+				const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.07), (this.#debug)?this.skin:this.shoes);
+				m1.scale.set(1, 0.5, 1.6);
+				m1.position.set(0, -0.03, 0.04);
+				g.add(m0, m1);
+				return g;
+			}
+			createLeftForeleg() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB();
+				}
+
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), (this.#debug)?this.skin:this.pants);
+				if (!this.#debug) { m0.scale.set(1*1.05, 1*1.05, 1*1.05); }
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.36), (this.#debug)?mat:this.pants);
+				if (!this.#debug) { m1.scale.set(1*1.05, 1, 1*1.05); }
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.leftFoot = this.createFoot();
+				this.setName(this.leftFoot, this.NAME_LEFTFOOT);
+				this.leftFoot.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.leftFoot);
+				return g;
+			}
+			createRightForeleg() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB();
+				}
+
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), (this.#debug)?this.skin:this.pants);
+				if (!this.#debug) { m0.scale.set(1*1.05, 1*1.05, 1*1.05); }
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.36), (this.#debug)?mat:this.pants);
+				if (!this.#debug) { m1.scale.set(1*1.05, 1, 1*1.05); }
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.rightFoot = this.createFoot();
+				this.setName(this.rightFoot, this.NAME_RIGHTFOOT);
+				this.rightFoot.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.rightFoot);
+				return g;
+			}
+			createLeftLeg() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB();
+				}
+
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.10), (this.#debug)?this.skin:this.pants);
+				if (!this.#debug) { m0.scale.set(1*1.05, 1*1.05, 1*1.05); }
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.36), (this.#debug)?mat:this.pants);
+				if (!this.#debug) { m1.scale.set(1*1.05, 1, 1*1.05); }
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.leftForeleg = this.createLeftForeleg();
+				this.setName(this.leftForeleg, this.NAME_LEFTFORELEG);
+				this.leftForeleg.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.leftForeleg);
+				return g;
+			}
+			createRightLeg() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB();
+				}
+
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.10), (this.#debug)?this.skin:this.pants);
+				if (!this.#debug) { m0.scale.set(1*1.05, 1*1.05, 1*1.05); }
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.36), (this.#debug)?mat:this.pants);
+				if (!this.#debug) { m1.scale.set(1*1.05, 1, 1*1.05); }
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.rightForeleg = this.createRightForeleg();
+				this.setName(this.rightForeleg, this.NAME_RIGHTFORELEG);
+				this.rightForeleg.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.rightForeleg);
+				return g;
+			}
+			createBody() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB();
+				}
+				
+				const g = new THREE.Group();
+				this.head = this.createHead();
+				this.setName(this.head, this.NAME_HEAD);
+				this.head.position.y = 0.59;
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.31), (this.#debug)?this.skin:this.shirt);
+				if (this.#debug) { m0.scale.set(0.7,0.3,0.5); } else { m0.scale.set(0.7*1.05,0.3*1.05,0.5*1.05); }
+				m0.position.y = 0.50;
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.28, 0.50), (this.#debug)?mat:this.shirt);
+				m1.position.y = 0.25;
+				if (this.#debug) { m1.scale.set(0.5,1.0,0.7); } else { m1.scale.set(0.5*1.05, 1, 0.7*1.05); }
+				m1.rotation.y = -Math.PI/2;
+				this.leftArm = this.createLeftArm(this.skin);
+				this.setName(this.leftArm, this.NAME_LEFTARM);
+				this.leftArm.position.set( 0.27, 0.48, 0);
+				this.rightArm = this.createRightArm(this.skin);
+				this.setName(this.rightArm, this.NAME_RIGHTARM);
+				this.rightArm.position.set(-0.27, 0.48, 0);
+				g.add(this.head, m0, m1, this.leftArm, this.rightArm);
+				return g;
+			}
+			createWaist() {
+				let mat = this.skin;
+				if (this.#debug) {
+					mat = mat.clone();
+					mat.map = this.createTextureFB(25, 50);
+				}
+				
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.28), (this.#debug)?mat:this.pants);
+				if (this.#debug) { m0.scale.set(0.7, 0.5, 0.5); } else { m0.scale.set(0.7*1.05, 0.5*1.05, 0.5*1.05); }
+				this.body = this.createBody();
+				this.setName(this.body, this.NAME_BODY);
+				this.leftLeg = this.createLeftLeg();
+				this.setName(this.leftLeg, this.NAME_LEFTLEG);
+				this.leftLeg.position.set( 0.10, -0.1, 0);
+				this.rightLeg = this.createRightLeg();
+				this.setName(this.rightLeg, this.NAME_RIGHTLEG);
+				this.rightLeg.position.set(-0.10, -0.1, 0);
+				g.add(m0, this.body, this.leftLeg, this.rightLeg);
+				return g;
+			}
+
+			constructor(id = null, skin = null, shirt = null, pants = null, shoes = null) {
+				super();
+				this.NAME_HEAD			= ((id == null || id.length == 0)?'':id+':') + 'head';
+				this.NAME_BODY			= ((id == null || id.length == 0)?'':id+':') + 'body';
+				this.NAME_WAIST			= ((id == null || id.length == 0)?'':id+':') + 'waist';
+				this.NAME_LEFTARM		= ((id == null || id.length == 0)?'':id+':') + 'leftArm';
+				this.NAME_LEFTFOREARM	= ((id == null || id.length == 0)?'':id+':') + 'leftForearm';
+				this.NAME_LEFTHAND		= ((id == null || id.length == 0)?'':id+':') + 'leftHand';
+				this.NAME_RIGHTARM		= ((id == null || id.length == 0)?'':id+':') + 'rightArm';
+				this.NAME_RIGHTFOREARM	= ((id == null || id.length == 0)?'':id+':') + 'rightForearm';
+				this.NAME_RIGHTHAND		= ((id == null || id.length == 0)?'':id+':') + 'rightHand';
+				this.NAME_LEFTLEG		= ((id == null || id.length == 0)?'':id+':') + 'leftLeg';
+				this.NAME_LEFTFORELEG	= ((id == null || id.length == 0)?'':id+':') + 'leftForeleg';
+				this.NAME_LEFTFOOT		= ((id == null || id.length == 0)?'':id+':') + 'leftFoot';
+				this.NAME_RIGHTLEG		= ((id == null || id.length == 0)?'':id+':') + 'rightLeg';
+				this.NAME_RIGHTFORELEG	= ((id == null || id.length == 0)?'':id+':') + 'rightForeleg';
+				this.NAME_RIGHTFOOT		= ((id == null || id.length == 0)?'':id+':') + 'rightFoot';
+				
+				this.data = [
+					this.NAME_HEAD,		this.NAME_BODY,			this.NAME_WAIST,
+					this.NAME_LEFTARM,	this.NAME_LEFTFOREARM,	this.NAME_LEFTHAND,	this.NAME_RIGHTARM,	this.NAME_RIGHTFOREARM,	this.NAME_RIGHTHAND,
+					this.NAME_LEFTLEG,	this.NAME_LEFTFORELEG,	this.NAME_LEFTFOOT,	this.NAME_RIGHTLEG,	this.NAME_RIGHTFORELEG,	this.NAME_RIGHTFOOT
+				];
+				
+				this.skin  = skin  ?? new THREE.MeshStandardMaterial({color: 0xddaa88});
+				this.shirt = shirt ?? new THREE.MeshStandardMaterial({color: 0xee3030});
+				this.pants = pants ?? new THREE.MeshStandardMaterial({color: 0x303030});
+				this.shoes = shoes ?? new THREE.MeshStandardMaterial({color: 0xcccccc});
+				this.doll = new THREE.Group();
+				this.sphere = new THREE.SphereGeometry(1);
+				this.all = new THREE.Group();
+				this.waist = this.createWaist();
+				this.setName(this.waist, this.NAME_WAIST);
+				this.waist.position.y = 0.87;
+				this.doll.add(this.waist);
+				this.object = this.doll;
+				this.setDefault(this.data);
+			}
+			getDefaultPartName() { return this.NAME_WAIST; }
+			getPart(name) {
+				switch (name) {
+				case this.NAME:					return this.object;
+				case this.NAME_HEAD:			return this.head;
+				case this.NAME_BODY:			return this.body;
+				case this.NAME_WAIST:			return this.waist;
+				case this.NAME_LEFTARM:			return this.leftArm;
+				case this.NAME_LEFTFOREARM:		return this.leftForearm;
+				case this.NAME_LEFTHAND:		return this.leftHand;
+				case this.NAME_RIGHTARM:		return this.rightArm;
+				case this.NAME_RIGHTFOREARM:	return this.rightForearm;
+				case this.NAME_RIGHTHAND:		return this.rightHand;
+				case this.NAME_LEFTLEG:			return this.leftLeg;
+				case this.NAME_LEFTFORELEG:		return this.leftForeleg;
+				case this.NAME_LEFTFOOT:		return this.leftFoot;
+				case this.NAME_RIGHTLEG:		return this.rightLeg;
+				case this.NAME_RIGHTFORELEG:	return this.rightForeleg;
+				case this.NAME_RIGHTFOOT:		return this.rightFoot;
+				}
+				return null;
+			}
+			getObject() { return this.doll; }
+		}
+		
+		class Boy1 extends Doll {
+			createLeftForeleg() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.skin);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.36), this.skin);
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.leftFoot = this.createFoot();
+				this.setName(this.leftFoot, this.NAME_LEFTFOOT);
+				this.leftFoot.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.leftFoot);
+				return g;
+			}
+			createRightForeleg() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.08), this.skin);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.36), this.skin);
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				this.rightFoot = this.createFoot();
+				this.setName(this.rightFoot, this.NAME_RIGHTFOOT);
+				this.rightFoot.position.set(0, -0.36, 0);
+				g.add(m0, m1, this.rightFoot);
+				return g;
+			}
+			createLeftLeg() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.10), this.pants);
+				m0.scale.set(1*1.05, 1*1.05, 1*1.05);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.36), this.skin);
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				const m2 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.24), this.pants);
+				m2.scale.set(1.05, 1, 1.05);
+				m2.rotation.y = -Math.PI/2;
+				m2.position.set(0, -0.12, 0);
+				this.leftForeleg = this.createLeftForeleg();
+				this.setName(this.leftForeleg, this.NAME_LEFTFORELEG);
+				this.leftForeleg.position.set(0, -0.36, 0);
+				g.add(m0, m1, m2, this.leftForeleg);
+				return g;
+			}
+			createRightLeg() {
+				const g = new THREE.Group();
+				const m0 = new THREE.Mesh(new THREE.SphereGeometry(0.10), this.pants);
+				m0.scale.set(1*1.05, 1*1.05, 1*1.05);
+				const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.36), this.skin);
+				m1.rotation.y = -Math.PI/2;
+				m1.position.set(0, -0.18, 0);
+				const m2 = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.08, 0.24), this.pants);
+				m2.scale.set(1.05, 1, 1.05);
+				m2.rotation.y = -Math.PI/2;
+				m2.position.set(0, -0.12, 0);
+				this.rightForeleg = this.createRightForeleg();
+				this.setName(this.rightForeleg, this.NAME_RIGHTFORELEG);
+				this.rightForeleg.position.set(0, -0.36, 0);
+				g.add(m0, m1, m2, this.rightForeleg);
+				return g;
+			}
+			constructor(id, skin, shirt, pants, shoes) {
+				super(id, skin, shirt, pants, shoes);
+				this.object.scale.set(120/180, 120/180, 120/180);
+			}
+		}
+		
+/*<=*/
+
+		class Attraction {
+			static #geometryMap = new Map();
+			getGeometry(key) { return Attraction.#geometryMap.get(key); }
+			hasGeometry(key) { return Attraction.#geometryMap.has(key); }
+			setGeometry(key, geometry) { Attraction.#geometryMap.set(key, geometry); }
+			
+			static #materialMap = new Map();
+			getMaterial(key) { return Attraction.#materialMap.get(key); }
+			hasMaterial(key) { return Attraction.#materialMap.has(key); }
+			setMaterial(key, material) { Attraction.#materialMap.set(key, material); }
+
+			getPoints(pointArray) {
+				const points = [];
+				pointArray.forEach(([x,y]) => points.push(new THREE.Vector2(x, y)));
+				return points;
+			}
+			getPath(pathStr, path = null) {
+				let elem = pathStr.match(/[A-Za-z]|-?\d+(\.\d+)?/g);
+				if (elem.length == 0) { throw new Error(); }
+				if (path == null) { path = new THREE.Path(); }
+				let index = 0;
+				while (index < elem.length) {
+					let token = elem[index++];
+					switch (token) {
+					case 'M':
+						if (index + 2 > elem.length) { throw new Error(); }
+						path.moveTo(Number(elem[index]), Number(elem[index+1]));
+						index += 2;
+						break;
+					case 'L':
+						if (index + 2 > elem.length) { throw new Error(); }
+						path.lineTo(Number(elem[index]), Number(elem[index+1]));
+						index += 2;
+						break;
+					case 'Q':
+						if (index + 4 > elem.length) { throw new Error(); }
+						path.quadraticCurveTo(
+							Number(elem[index]),   Number(elem[index+1]),
+							Number(elem[index+2]), Number(elem[index+3]));
+						index += 4;
+						break;
+					case 'C':
+						if (index + 6 > elem.length) { throw new Error(); }
+						path.bezierCurveTo(
+							Number(elem[index]),   Number(elem[index+1]),
+							Number(elem[index+2]), Number(elem[index+3]),
+							Number(elem[index+4]), Number(elem[index+5]));
+						index += 6;
+						break;
+					case 'Z':
+						path.closePath();
+						break;
+					default:
+						console.log('ignore: ' + token);
+						break;
+					}
+				}
+				return path;
+			}
+			getCurveXYZ(pathStr) {
+				function getVector3(ary, index) { return new THREE.Vector3(Number(ary[index]), Number(ary[index+1]), Number(ary[index+2])); }
+				let elem = pathStr.match(/[A-Za-z]|-?\d+(\.\d+)?/g);
+				if (elem.length == 0) { throw new Error(); }
+				const curve = new THREE.CurvePath();
+				let index = 0;
+				const ssp = new THREE.Vector3(0, 0, 0);
+				let sp = ssp; 
+				while (index < elem.length) {
+					let token = elem[index++];
+					switch (token) {
+						case 'M': {
+							if (index + 3 > elem.length) { throw new Error(); }
+							sp = getVector3(elem, index);
+							index += 3;
+						}
+						break;
+						
+						case 'L': {
+							if (index + 3 > elem.length) { throw new Error(); }
+							const ep = getVector3(elem, index);
+							curve.add(new THREE.LineCurve3(sp, ep));
+							sp = ep;
+							index += 3;
+						}
+						break;
+							
+						case 'Q': {
+							if (index + 6 > elem.length) { throw new Error(); }
+							const ep = getVector3(elem, index+3);
+							curve.add(new THREE.QuadraticBezierCurve3(sp, getVector3(elem, index), ep));
+							sp = ep;
+							index += 6;
+						}
+						break;
+							
+						case 'C': {
+							if (index + 9 > elem.length) { throw new Error(); }
+							const ep  = getVector3(elem, index+6);
+							curve.add(new THREE.CubicBezierCurve3(sp, getVector3(elem, index), getVector3(elem, index+3), ep));
+							sp = ep;
+							index += 9;
+						}
+						break;
+							
+						case 'Z':
+							curve.add(new THREE.LineCurve3(sp, ssp));
+							break;
+						
+						default:
+							console.log('ignore: ' + token);
+							break;
+					}
+				}
+				return curve;
+			}
+			getCurveXZ(pathStr) {
+				function getVector3(ary, index) { return new THREE.Vector3(Number(ary[index]), 0, Number(ary[index+1])); }
+				let elem = pathStr.match(/[A-Za-z]|-?\d+(\.\d+)?/g);
+				if (elem.length == 0) { throw new Error(); }
+				const curve = new THREE.CurvePath();
+				let index = 0;
+				const ssp = new THREE.Vector3(0, 0, 0);
+				let sp = ssp; 
+				while (index < elem.length) {
+					let token = elem[index++];
+					switch (token) {
+						case 'M': {
+							if (index + 2 > elem.length) { throw new Error(); }
+							sp = getVector3(elem, index);
+							index += 2;
+						}
+						break;
+						
+						case 'L': {
+							if (index + 2 > elem.length) { throw new Error(); }
+							const ep = getVector3(elem, index);
+							curve.add(new THREE.LineCurve3(sp, ep));
+							sp = ep;
+							index += 2;
+						}
+						break;
+							
+						case 'Q': {
+							if (index + 4 > elem.length) { throw new Error(); }
+							const ep = getVector3(elem, index+2);
+							curve.add(new THREE.QuadraticBezierCurve3(sp, getVector3(elem, index), ep));
+							sp = ep;
+							index += 4;
+						}
+						break;
+							
+						case 'C': {
+							if (index + 6 > elem.length) { throw new Error(); }
+							const ep  = getVector3(elem, index+4);
+							curve.add(new THREE.CubicBezierCurve3(sp, getVector3(elem, index), getVector3(elem, index+2), ep));
+							sp = ep;
+							index += 6;
+						}
+						break;
+							
+						case 'Z':
+							curve.add(new THREE.LineCurve3(sp, ssp));
+							break;
+						
+						default:
+							console.log('ignore: ' + token);
+							break;
+					}
+				}
+				return curve;
+			}
+			squareToTriangles([p0, p1, p2, p3]) { return [p0, p1, p2, p2, p3, p0]; }
+			getCaseGeometry(w, h, d, ww, hh, dd) {
+				const geometry = new THREE.BufferGeometry();
+				const vertices = new Float32Array([
+					-w/2,		 h/2,		 d/2,
+					-w/2,		-h/2,		 d/2,
+					 w/2,		-h/2,		 d/2,
+					 w/2,		 h/2,		 d/2,
+
+					-w/2,		 h/2,		-d/2,
+					-w/2,		-h/2,		-d/2,
+					 w/2,		-h/2,		-d/2,
+					 w/2,		 h/2,		-d/2,
+					 
+					-(w/2-ww),	 h/2,		 (d/2-dd),
+					-(w/2-ww),	-(h/2-hh),	 (d/2-dd),
+					 (w/2-ww),	-(h/2-hh),	 (d/2-dd),
+					 (w/2-ww),	 h/2,	 	 (d/2-dd),
+
+					-(w/2-ww),	 h/2,		-(d/2-dd),
+					-(w/2-ww),	-(h/2-hh),	-(d/2-dd),
+					 (w/2-ww),	-(h/2-hh),	-(d/2-dd),
+					 (w/2-ww),	 h/2,		-(d/2-dd)
+				]);
+				geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+				const squares = [
+					[  0,  1,  2,  3], [  0,  4,  5,  1], [  4,  7,  6,  5], [  7,  3,  2,  6], [  2,  1,  5,  6],
+					[  8, 11, 10,  9], [  8,  9, 13, 12], [ 12, 13, 14, 15], [ 15, 14, 10, 11], [ 10, 14, 13,  9],
+					[ 11,  8,  0,  3], [  8, 12,  4,  0], [ 15,  7,  4, 12], [ 11,  3,  7, 15]
+				];
+				const tmp = [];
+				squares.forEach((square) => tmp.push(...this.squareToTriangles(square)));
+				const indices = new Uint16Array(tmp);
+				geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+				geometry.computeVertexNormals();
+				return geometry;
+			}
+			constructor() {
+				if (new.target === Attraction) { throw new Error('Cannot instansiate Attraction'); }
+				
+				this.setGeometry('Box',			new THREE.BoxGeometry(1, 1, 1));
+				this.setGeometry('Sphere',		new THREE.SphereGeometry(1, 64, 32));
+				this.setGeometry('Cylinder',	new THREE.CylinderGeometry(1, 1, 1, 64));
+				this.setGeometry('Circle',		new THREE.CircleGeometry(1, 64));
+
+				this.setMaterial('MetalBlack',	new THREE.MeshStandardMaterial({color: 0x202020, emissive: 0x404040, metalness: 0.5}));
+				this.setMaterial('White',		new THREE.MeshStandardMaterial({color: 0xffffff, emissive: 0x606060, metalness: 0.2, roughness: 0.8}));
+				
+				this.setMaterial('Red',			new THREE.MeshStandardMaterial({color: 0xff6060, emissive: 0x600000, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Green',		new THREE.MeshStandardMaterial({color: 0x60ff60, emissive: 0x006000, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Blue',		new THREE.MeshStandardMaterial({color: 0x6060ff, emissive: 0x000060, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Yellow',		new THREE.MeshStandardMaterial({color: 0xdddd60, emissive: 0x505000, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Mazenta',		new THREE.MeshStandardMaterial({color: 0xdd60dd, emissive: 0x500050, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Cyan',		new THREE.MeshStandardMaterial({color: 0x60dddd, emissive: 0x005050, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('Gray',		new THREE.MeshStandardMaterial({color: 0x666666, emissive: 0x404040, metalness: 0.2, roughness: 0.5}));
+
+				this.setMaterial('Red2',		new THREE.MeshStandardMaterial({color: 0xff6060}));
+				this.setMaterial('Green2',		new THREE.MeshStandardMaterial({color: 0x60ff60}));
+				this.setMaterial('Blue2',		new THREE.MeshStandardMaterial({color: 0x6060ff}));
+				this.setMaterial('Yellow2',		new THREE.MeshStandardMaterial({color: 0xdddd60}));
+				this.setMaterial('Mazenta2',	new THREE.MeshStandardMaterial({color: 0xdd60dd}));
+				this.setMaterial('Cyan2',		new THREE.MeshStandardMaterial({color: 0x60dddd}));
+				this.setMaterial('Gray2',		new THREE.MeshStandardMaterial({color: 0x666666}));
+				this.setMaterial('White2',		new THREE.MeshStandardMaterial({color: 0xffffff}));
+				
+				this.setMaterial('LiteRed',		new THREE.MeshStandardMaterial({color: 0xffb0b0, emissive: 0x604040, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteGreen',	new THREE.MeshStandardMaterial({color: 0xb0ffb0, emissive: 0x406040, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteBlue',	new THREE.MeshStandardMaterial({color: 0xb0b0ff, emissive: 0x404060, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteYellow',	new THREE.MeshStandardMaterial({color: 0xffff80, emissive: 0x505030, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteMazenta',	new THREE.MeshStandardMaterial({color: 0xff80ff, emissive: 0x503050, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteCyan',	new THREE.MeshStandardMaterial({color: 0x60ffff, emissive: 0x305050, metalness: 0.5, roughness: 0.2}));
+				this.setMaterial('LiteGray',	new THREE.MeshStandardMaterial({color: 0x888888, emissive: 0x606060, metalness: 0.2, roughness: 0.5}));
+
+				this.setMaterial('Ferris1',		new THREE.MeshStandardMaterial({color: 0x6a4820, emissive: 0x503010, metalness: 0, roughness: 1}));
+				this.setMaterial('Merry1',		new THREE.MeshStandardMaterial({color: 0x606040, emissive: 0x303010, metalness: 0.1, roughness: 0.5}));
+				this.setMaterial('Merry2',		new THREE.MeshStandardMaterial({color: 0x604060, emissive: 0x301030, metalness: 0.1, roughness: 0.5}));
+				this.setMaterial('Merry3',		new THREE.MeshStandardMaterial({color: 0xffffff, emissive: 0x606060, metalness: 0.1, roughness: 0.5, transparent: true, opacity: 0.5}));
+				this.setMaterial('Merry4',		new THREE.MeshStandardMaterial({color: 0x406060, emissive: 0x103030, metalness: 0.1, roughness: 0.5, transparent: true, opacity: 0.9}));
+				this.setMaterial('Coffee1', 	new THREE.MeshStandardMaterial({color: 0x808060, emissive: 0x303020, metalness: 0.1, roughness: 0.8}));
+
+				this.setMaterial('WoodYellow',	new THREE.MeshStandardMaterial({color: 0xb0b060, emissive: 0x505000, metalness: 0.1, roughness: 0.7}));
+			}
+			getObject() { throw new Error('getObject() must be implemented in sub-class'); }
+			getCamera() { throw new Error('getCamera() must be implemented in sub-class'); }
+			setPosition(x, y, z) {
+				const box = new THREE.Box3().setFromObject(this.getObject());
+				const size = new THREE.Vector3();
+				box.getSize(size);
+				const center = new THREE.Vector3();
+				box.getCenter(center);
+				this.getObject().position.set(x, y - center.y + size.y/2, z);
+			}
+			animate(speed = 1) { throw new Error('animate(speed) must be implemented in sub-class'); }
+
+			getWears() {
+				const wears = [
+					{shirt: this.getMaterial('Red2'),		pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('Green2'),		pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('Yellow2'), 	pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('Mazenta2'),	pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('Cyan2'),		pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('White2'),		pants: this.getMaterial('Grey2')},
+					{shirt: this.getMaterial('Red2'),		pants: this.getMaterial('White2')},
+					{shirt: this.getMaterial('Green2'),		pants: this.getMaterial('White2')},
+					{shirt: this.getMaterial('Yellow2'), 	pants: this.getMaterial('White2')},
+					{shirt: this.getMaterial('Mazenta2'),	pants: this.getMaterial('White2')},
+					{shirt: this.getMaterial('Cyan2'),		pants: this.getMaterial('White2')},
+					{shirt: this.getMaterial('Grey2'),		pants: this.getMaterial('White2')},
+				];
+				return wears[Math.floor(Math.random() * wears.length)];
+			}
+			getBoy() {
+				const boy = new Boy1('A', null, this.getWears().shirt, this.getWears().pants);
+				boy.setAllParameter([{"name":"A:head","rx":5,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:body","rx":-5,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:waist","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftArm","rx":-10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftForearm","rx":-20,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftHand","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightArm","rx":-10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightForearm","rx":-20,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightHand","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftLeg","rx":-90,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftForeleg","rx":70,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftFoot","rx":10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightLeg","rx":-90,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightForeleg","rx":70,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightFoot","rx":10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0}]);
+				return boy;
+			}
+			getPapa() {
+				const papa = new Doll('A', null, this.getWears().shirt, this.getWears().pants);
+				papa.setAllParameter([{"name":"A:head","rx":5,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:body","rx":-5,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:waist","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftArm","rx":-10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftForearm","rx":-20,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftHand","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightArm","rx":-10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightForearm","rx":-20,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightHand","rx":0,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftLeg","rx":-90,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftForeleg","rx":70,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:leftFoot","rx":10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightLeg","rx":-90,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightForeleg","rx":70,"ry":0,"rz":0,"mx":0,"my":0,"mz":0},{"name":"A:rightFoot","rx":10,"ry":0,"rz":0,"mx":0,"my":0,"mz":0}]);
+				return papa;
+			}
+		}
+
+		class FerrisWheel extends Attraction {
+			getPanel1Geometry() {
+				const key = 'FerrisWheel:Panel1';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath('M1,0.03 L0.8,0.03 L0.8,-0.03 L1,-0.03 Z').getPoints(64), 64, Math.PI*1/2, Math.PI));
+				}
+				return super.getGeometry(key);
+			}
+			getPanel2Geometry() {
+				const key = 'FerrisWheel:Panel2';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath('M1,0.03 L0,0.03 L0,-0.03 L1,-0.03 Z').getPoints(64), 64, Math.PI*3/2, Math.PI));
+				}
+				return super.getGeometry(key);
+			}
+			getFloorGeometry() {
+				const key = 'FerrisWheel:Floor';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath('M0.93,0.47 L0.87,0.47 L0.87,-0.47 L0.93,-0.47 Z').getPoints(64), 64, Math.PI*3/2, Math.PI));
+				}
+				return super.getGeometry(key);
+			}
+			getPanel(material) {
+				const mesh = new THREE.Group();
+				mesh.add(new THREE.Mesh(this.getPanel1Geometry(), material));
+				mesh.add(new THREE.Mesh(this.getPanel2Geometry(), material));
+				const cap = new THREE.Mesh(super.getGeometry('Box'), material);
+				cap.scale.set(2, 0.06, 0.01);
+				mesh.add(cap);
+				return mesh;
+			}
+			getFloor(material) {
+				const mesh = new THREE.Group();
+				const cap1 = new THREE.Mesh(super.getGeometry('Box'), material);
+				cap1.scale.set(0.06, 0.87, 0.01);
+				cap1.position.set(0.9, 0, 0);
+				const cap2 = new THREE.Mesh(super.getGeometry('Box'), material);
+				cap2.scale.set(0.06, 0.87, 0.01);
+				cap2.position.set(-0.9, 0, 0);
+				mesh.add(new THREE.Mesh(this.getFloorGeometry(), material), cap1, cap2);
+				return mesh;
+			}
+			getChair(material) {
+				const mesh = new THREE.Group();
+				const m1 = new THREE.Mesh(super.getGeometry('Box'), material);
+				m1.scale.set(0.4, 1.2, 0.3);
+				mesh.add(m1);
+				return mesh;
+			}
+			getGondra(material) {
+				const mesh = new THREE.Group();
+				const frontPanel = this.getPanel(material);
+				frontPanel.position.set(0, 0.6, 0.9);
+				mesh.add(frontPanel);
+				const rearPanel = this.getPanel(material);
+				rearPanel.position.set(0, -0.6, 0.9);
+				mesh.add(rearPanel);
+				const floor = this.getFloor(material);
+				floor.scale.set(1,1.33,1);
+				floor.position.set(0, 0, 0.95);
+				mesh.add(floor);
+				const chair1 = this.getChair(super.getMaterial('LiteGray'));
+				chair1.position.set( 0.5, 0, 1.40);
+				mesh.add(chair1);
+				const chair2 = this.getChair(super.getMaterial('LiteGray'));
+				chair2.position.set(-0.5, 0, 1.40);
+				mesh.add(chair2);
+				const pillar = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('MetalBlack'));
+				pillar.scale.set(0.05, 1.4, 0.05);
+				mesh.add(pillar);
+				mesh.rotation.x = Math.PI/2;
+				
+				switch (Math.floor(Math.random() * 3)) {
+				case 0: {
+					const boy1 = this.getBoy();
+					boy1.getObject().position.set(0, 0, 0.3);
+					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
+					chair1.add(boy1.getObject());
+					const boy2 = this.getBoy();
+					boy2.getObject().position.set(0, 0, 0.3);
+					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
+					chair2.add(boy2.getObject());
+				}
+				break;
+				case 1: {
+					const boy1 = this.getBoy();
+					boy1.getObject().position.set(0, 0.33, 0.3);
+					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
+					const papa1 = this.getPapa();
+					papa1.getObject().position.set(0, -0.25, 0.5);
+					papa1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
+					chair1.add(boy1.getObject(), papa1.getObject());
+					const boy2 = this.getBoy();
+					boy2.getObject().position.set(0, 0, 0.3);
+					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
+					chair2.add(boy2.getObject());
+				}
+				break;
+				case 2: {
+					const boy1 = this.getBoy();
+					boy1.getObject().position.set(0, 0.33, 0.3);
+					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
+					const papa1 = this.getPapa();
+					papa1.getObject().position.set(0, -0.25, 0.5);
+					papa1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
+					chair1.add(boy1.getObject(), papa1.getObject());
+					const boy2 = this.getBoy();
+					boy2.getObject().position.set(0, -0.33, 0.3);
+					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
+					const papa2 = this.getPapa();
+					papa2.getObject().position.set(0, 0.25, 0.5);
+					papa2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
+					chair2.add(boy2.getObject(), papa2.getObject());
+				}
+				break;
+				}
+				return mesh;
+			}
+			getPillar(length) {
+				const mesh = new THREE.Group();
+				const edge1 = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('LiteGray'));
+				edge1.scale.set(0.09, 0.09, 0.09);
+				edge1.rotation.x = Math.PI/2;
+				mesh.add(edge1);
+				const spoke = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('LiteGray'));
+				spoke.scale.set(length, 0.08, 0.08);
+				spoke.position.x = length/2;
+				mesh.add(spoke);
+				const edge2 = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('LiteGray'));
+				edge2.scale.set(0.09, 0.09, 0.09);
+				edge2.rotation.x = Math.PI/2;
+				edge2.position.x = length;
+				mesh.add(edge2);
+				return mesh;
+			}
+			getWheel(radius, num) {
+				const mesh = new THREE.Group();
+				for (let i = 0; i < num; ++i) {
+					const theta = Math.PI*2/num;
+					const theta1 = theta*i;
+					const pillar1 = this.getPillar(radius);
+					pillar1.rotation.z = theta1;
+					pillar1.position.set(0, 0, 0.7);
+					mesh.add(pillar1);
+					const pillar2 = this.getPillar(radius);
+					pillar2.rotation.z = theta1;
+					pillar2.position.set(0, 0, -0.7);
+					mesh.add(pillar2);
+					
+					const theta2 = theta*(i+1);
+					const x = radius*Math.cos(theta2);
+					const y = radius*Math.sin(theta2);
+					const len = radius*Math.sin(theta/2)*2;
+					const theta3 = -(Math.PI - theta)/2 + theta1;
+					
+					const pillar3 = this.getPillar(len);
+					pillar3.rotation.z = theta3;
+					pillar3.position.set(x, y, 0.7);
+					mesh.add(pillar3);
+					const pillar4 = this.getPillar(len);
+					pillar4.rotation.z = theta3;
+					pillar4.position.set(x, y, -0.7);
+					mesh.add(pillar4);
+				}
+				const center = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('MetalBlack'));
+				center.scale.set(0.15, 2.2, 0.15);
+				center.rotation.set(Math.PI/2, 0, 0);
+				mesh.add(center);
+				
+				return mesh;
+			}
+			getCap() {
+				const mesh = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('Gray'));
+				mesh.scale.set(0.25, 0.25, 0.25);
+				mesh.rotation.x = Math.PI/2;
+				return mesh;
+			}
+			getPole(len) {
+				const mesh = new THREE.Group();
+				const m1 = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('Gray'));
+				m1.scale.set(0.1, len, 0.1);
+				m1.position.y -= len/2;
+				mesh.add(m1);
+				return mesh;
+			}
+			getPlatform() {
+				const mesh = new THREE.Group();
+
+				const cap1 = this.getCap();
+				cap1.position.z = 1;
+				mesh.add(cap1);
+
+				const cap2 = this.getCap();
+				cap2.position.z = -1;
+				mesh.add(cap2);
+
+				const len = (this.wheelRadius+1.8)*1.2;
+				const pillar1 = this.getPole(len);
+				pillar1.rotation.set(-0.1, 0, 0.5);
+				pillar1.position.z = 1;
+				mesh.add(pillar1);
+				
+				const pillar2 = this.getPole(len);
+				pillar2.rotation.set(-0.1, 0, -0.5);
+				pillar2.position.z = 1;
+				mesh.add(pillar2);
+
+				const pillar3 = this.getPole(len);
+				pillar3.rotation.set(0.1, 0, 0.5);
+				pillar3.position.z = -1;
+				mesh.add(pillar3);
+				
+				const pillar4 = this.getPole(len);
+				pillar4.rotation.set(0.1, 0, -0.5);
+				pillar4.position.z = -1;
+				mesh.add(pillar4);
+
+				const base = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('Ferris1'));
+				base.scale.set(len+1, 0.5, 6);
+				base.position.y = -(len-1.2);
+				mesh.add(base);
+
+				return mesh;
+			}
+			constructor() {
+				super();
+				this.wheelRadius = 6;
+				this.gondraNum = 12;
+				const materials = ['Red', 'Green', 'Blue', 'Yellow', 'Mazenta', 'Cyan', 'Red', 'Green', 'Blue', 'Yellow', 'Mazenta', 'Cyan'];
+				this.gondraArray = [];
+				this.ferrisWheel = new THREE.Group();
+				for (let i = 0; i < this.gondraNum; ++i) {
+					const theta = Math.PI*2/this.gondraNum;
+					const x = this.wheelRadius*Math.cos(theta*i);
+					const y = this.wheelRadius*Math.sin(theta*i);
+					
+					const gondra = this.getGondra(super.getMaterial(materials[i]));
+					gondra.position.set(x, y, 0);
+					this.gondraArray.push(gondra);
+					this.ferrisWheel.add(gondra);
+				}
+				this.camera = new THREE.PerspectiveCamera(100, getWidth()/getHeight(), 0.01, 1000);
+				this.camera.position.set(0, 1.5, 0);
+				this.camera.rotation.set(0, -Math.PI/2, Math.PI/2);
+				this.gondraArray[3].add(this.camera);
+				this.wheel = this.getWheel(this.wheelRadius, this.gondraNum);
+				this.ferrisWheel.add(this.wheel);
+				const platform = this.getPlatform();
+				this.ferrisWheel.add(platform);
+			}
+			getObject() { return this.ferrisWheel; }
+			getCamera() { return this.camera; }
+			animate(speed = 1) {
+				this.wheel.rotation.z -= speed*0.6/1000;
+				for (let i = 0; i < this.gondraNum; ++i) {
+					const theta = Math.PI*2/this.gondraNum*i + this.wheel.rotation.z;
+					this.gondraArray[i].position.set(this.wheelRadius*Math.cos(theta), this.wheelRadius*Math.sin(theta), 0);
+				}
+			}
+		}
+
+		class MerryGoRound extends Attraction {
+			getPpoiTail1Geometry() {
+				const key = 'MerryGoRound:PpoiTail';
+				if (!super.hasGeometry(key)) { super.setGeometry(key, new THREE.CylinderGeometry(0.12, 0.08, 1, 64, 1, false)); }
+				return super.getGeometry(key);
+			}
+			getBaseGeometry(radius, delta) {
+				const key = 'MerryGoRound:Base:(' + radius + ',' + delta + ')';
+				if (!super.hasGeometry(key)) {
+					const pathStr = `M${radius+delta},1 L${radius-delta},1 L${radius-delta},0 L${radius+delta},0 Z`;
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath(pathStr).getPoints(64), 64));
+				}
+				return super.getGeometry(key);
+			}
+			getPpoi(m1, m2) {
+				const ppoi = new THREE.Group();
+				const body  = new THREE.Mesh(super.getGeometry('Sphere'), m1);
+				body.scale.set(0.8, 1, 0.4); 
+				body.position.set (0.0, 0.0, 0.0);
+
+				const lEye  = new THREE.Mesh(super.getGeometry('Sphere'), m2);
+				lEye.rotation.set(-0.2, -0.3, 0);
+				lEye.scale.set(0.36, 0.45, 0.3);
+				lEye.position.set (-0.4, 0.4, 0.2);
+				const rEye  = new THREE.Mesh(super.getGeometry('Sphere'), m2);
+				rEye.rotation.set(-0.2, 0.3, 0);
+				rEye.scale.set(0.36, 0.45, 0.3); 
+				rEye.position.set (0.4, 0.4, 0.2);
+				
+				const tail  = new THREE.Mesh(this.getPpoiTail1Geometry(), super.getMaterial('MetalBlack'));
+				tail.position.set (0.0, -1.1, -0.1);
+				const tail2 = new THREE.Mesh(super.getGeometry('Sphere'), super.getMaterial('MetalBlack'));
+				tail2.position.set( 0.0, -1.6, -0.1);
+				tail2.scale.set(0.08, 0.08, 0.08);
+				ppoi.add(body, lEye, rEye, tail, tail2);
+				return ppoi;
+			}
+			getHorse(m1, m2) {
+				const horse = new THREE.Group();
+				const ppoi = this.getPpoi(m1, m2);
+				ppoi.rotation.x = -Math.PI/2;
+				horse.add(ppoi);
+
+				const pillar = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('Gray'));
+				pillar.scale.set(0.1, 3, 0.1);
+				pillar.position.y = -1.5;
+				horse.add(pillar);
+				return horse;
+			}
+			getLoopGroup(radius, dir, horseArray, material) {
+				const mesh = new THREE.Group();
+				for (let i = 0; i < horseArray.length; ++i) {
+					const theta = Math.PI*2/horseArray.length;
+					const x = radius*Math.cos(theta*i);
+					const z = radius*Math.sin(theta*i);
+					
+					horseArray[i].scale.set(0.5, 0.5, 0.5);
+					horseArray[i].rotation.y = (dir == 1)?-theta*i:(Math.PI-theta*i);
+					horseArray[i].position.set(x, 0, z);
+					mesh.add(horseArray[i]);
+				}
+				const base = new THREE.Mesh(this.getBaseGeometry(radius, 0.9), material);
+				base.position.y = -2.5;
+				mesh.add(base);
+				return mesh;
+			}
+			getRoof(roofRadius, baseRadius, material1, material2) {
+				const mesh = new THREE.Group();
+				const roof = new THREE.Mesh(super.getGeometry('Cylinder'), material1);
+				roof.scale.set(roofRadius, 0.1, roofRadius);
+				roof.position.y = 1.6;
+				mesh.add(roof);
+				const base = new THREE.Mesh(super.getGeometry('Cylinder'), material2);
+				base.scale.set(baseRadius, 5, baseRadius);
+				base.position.y = 0.5;
+				mesh.add(base);
+				return mesh;
+			}
+			constructor() {
+				super();
+				this.merryGoRound = new THREE.Group();
+				this.merryGoRound.add(this.getRoof(5, 0.9, super.getMaterial('Merry3'), super.getMaterial('Merry4')));
+				const ppoi = this.getPpoi(super.getMaterial('Yellow'), super.getMaterial('Cyan'));
+				ppoi.scale.set(2.5, 2.5, 2.5);
+				ppoi.rotation.set(-Math.PI/2, 0, Math.PI/2);
+				ppoi.position.y = 3;
+				this.merryGoRound.add(ppoi);
+				this.innerHorseArray = [];
+				[
+					['LiteRed', 'Red'], ['LiteGreen', 'Green'], ['LiteBlue', 'Blue'], ['LiteYellow', 'Yellow'], ['LiteMazenta', 'Mazenta'], ['LiteCyan', 'Cyan']
+				].forEach((materials) => { this.innerHorseArray.push(this.getHorse(super.getMaterial(materials[0]), super.getMaterial(materials[1]))); });
+				this.inner = this.getLoopGroup(1.9, 1, this.innerHorseArray, super.getMaterial('Merry1'));
+				this.merryGoRound.add(this.inner);
+				this.outerHorseArray = [];
+				[
+					['LiteRed', 'Red'], ['LiteGreen', 'Green'], ['LiteBlue', 'Blue'], ['LiteYellow', 'Yellow'], ['LiteMazenta', 'Mazenta'], ['LiteCyan', 'Cyan'],
+					['LiteRed', 'Red'], ['LiteGreen', 'Green'], ['LiteBlue', 'Blue'], ['LiteYellow', 'Yellow'], ['LiteMazenta', 'Mazenta'], ['LiteCyan', 'Cyan']
+				].forEach((materials) => { this.outerHorseArray.push(this.getHorse(super.getMaterial(materials[0]), super.getMaterial(materials[1]))); });
+				this.outer = this.getLoopGroup(3.8, -1, this.outerHorseArray, super.getMaterial('Merry2'));
+				this.merryGoRound.add(this.outer);
+				this.camera = new THREE.PerspectiveCamera(60, getWidth()/getHeight(), 0.01, 1000);
+				this.camera.position.set(0, 0.7, -0.2);
+				this.outerHorseArray[0].add(this.camera);
+			}
+			getObject() { return this.merryGoRound; }
+			getCamera() { return this.camera; }
+			animate(speed = 1) {
+				this.inner.rotation.y += speed*2.5/1000;
+				this.outer.rotation.y -= speed*2/1000;
+				this.innerHorseArray.forEach((horse) => { horse.position.y = Math.sin(horse.rotation.y*2+this.inner.rotation.y*6)/2.3-0.5; });
+				this.outerHorseArray.forEach((horse) => { horse.position.y = Math.sin(horse.rotation.y*2+this.outer.rotation.y*6)/2.3-0.5; });
+			}
+		}
+
+		class CoffeeCup extends Attraction {
+			getCupGeometry() {
+				const key = 'CoffeeCup:Cup';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath('M8,9 C8,6 8,4 6,4 L4,4 L4,1 L0,1 L0,0 L3,0 C6,0 9,3 9,9 C9,10 8,10 8,9 Z').getPoints(64), 64));
+				}
+				return super.getGeometry(key);
+			}
+			getHandleGeometry() {
+				const key = 'CoffeeCup:Handle';
+				if (!super.hasGeometry(key)) {
+					const curve = new THREE.CubicBezierCurve3(new THREE.Vector3(8.5, 8, 0), new THREE.Vector3(14, 10, 0), new THREE.Vector3(11, 0, 0), new THREE.Vector3(5, 3, 0));
+					super.setGeometry(key, new THREE.TubeGeometry(curve, 100, 0.5, 64, false));
+				}
+				return super.getGeometry(key);
+			}
+			getCup(material) {
+				const mesh = new THREE.Group();
+				mesh.add(new THREE.Mesh(this.getCupGeometry(), material));
+				const handle = new THREE.Mesh(this.getHandleGeometry(), material);
+				handle.scale.set(1, 1, 3);
+				mesh.add(handle);
+				const pillar = new THREE.Group();
+				const center = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('Gray'));
+				center.scale.set(0.8, 7, 0.8);
+				center.position.y += 3.5;
+				pillar.add(center);
+				const table = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('White'));
+				table.scale.set(3.2, 0.2, 3.2);
+				table.position.y += 7;
+				pillar.add(table);
+				mesh.add(pillar);
+				
+				switch (Math.floor(Math.random() * 3)) {
+				case 0: {
+					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(8, 8, 8);
+					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().rotation.set(0, Math.PI, 0);
+					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(8, 8, 8);
+					boy2.getObject().position.set(0, -1.5, -6);
+					boy2.getObject().rotation.set(0, 0, 0);
+					mesh.add(boy1.getObject(), boy2.getObject());
+				}
+				break;
+				case 1: {
+					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(8, 8, 8);
+					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().rotation.set(0, Math.PI, 0);
+					const papa1 = this.getPapa();
+					papa1.getObject().scale.set(8, 8, 8);
+					papa1.getObject().position.set(0, -1.2, -6);
+					papa1.getObject().rotation.set(0, 0, 0);
+					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(8, 8, 8);
+					boy2.getObject().position.set(6, -1.5, 0);
+					boy2.getObject().rotation.set(0, -Math.PI/2, 0);
+					const boy3 = this.getBoy();
+					boy3.getObject().scale.set(8, 8, 8);
+					boy3.getObject().position.set(-6, -1.5, 0);
+					boy3.getObject().rotation.set(0, Math.PI/2, 0);
+					mesh.add(boy1.getObject(), papa1.getObject(), boy2.getObject(), boy3.getObject());
+				}
+				break;
+				case 2: {
+					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(8, 8, 8);
+					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().rotation.set(0, Math.PI, 0);
+					const papa1 = this.getPapa();
+					papa1.getObject().scale.set(8, 8, 8);
+					papa1.getObject().position.set(0, -1.2, -6);
+					papa1.getObject().rotation.set(0, 0, 0);
+					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(8, 8, 8);
+					boy2.getObject().position.set(6, -1.5, 0);
+					boy2.getObject().rotation.set(0, -Math.PI/2, 0);
+					const papa2 = this.getPapa();
+					papa2.getObject().scale.set(8, 8, 8);
+					papa2.getObject().position.set(-6, -1.2, 0);
+					papa2.getObject().rotation.set(0,  Math.PI/2, 0);
+					mesh.add(boy1.getObject(), papa1.getObject(), boy2.getObject(), papa2.getObject());
+				}
+				break;
+				}
+				return mesh;
+			}
+			getInnerBase(cupMaterial, material) {
+				const mesh = new THREE.Group();
+				const base = new THREE.Mesh(super.getGeometry('Cylinder'), material);
+				base.scale.set(3, 0.6, 3);
+				mesh.add(base);
+				const theta = Math.PI*2/cupMaterial.length;
+				for (let i = 0; i < cupMaterial.length; ++i) {
+					const x = 2*Math.sin(theta*i);
+					const z = 2*Math.cos(theta*i);
+					const cup = this.getCup(cupMaterial[i]);
+					cup.scale.set(0.1, 0.1, 0.1);
+					cup.rotation.y = Math.PI*2*Math.random();
+					cup.position.set(x, 0.3, z);
+					this.cupArray.push(cup);
+					mesh.add(cup);
+				}
+				return mesh;
+			}
+			getBase() {
+				const mesh = new THREE.Group();
+				const base = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('Coffee1'));
+				base.scale.set(7.5, 0.5, 7.5);
+				mesh.add(base);
+
+				const materials = ['Red', 'Green', 'Blue', 'Yellow', 'Mazenta', 'Cyan', 'Red', 'Green', 'Blue', 'Yellow', 'Mazenta', 'Cyan'];
+				const innerBaseMaterials = ['LiteRed', 'LiteGreen', 'LiteBlue'];
+				const theta = Math.PI*2/3;
+				for (let i = 0; i < 3; ++i) {
+					const x = 4*Math.sin(theta*i);
+					const z = 4*Math.cos(theta*i);
+					const cupMaterial = [];
+					for (let j = 0; j < 4; ++j) { cupMaterial.push(super.getMaterial(materials[i*4+j])); }
+					const innerBase = this.getInnerBase(cupMaterial, super.getMaterial(innerBaseMaterials[i]));
+					innerBase.position.set(x, 0.05, z);
+					this.innerBaseArray.push(innerBase);
+					mesh.add(innerBase);
+				}
+				mesh.scale.set(0.8, 0.8, 0.8);
+				return mesh;
+			}
+			constructor() {
+				super();
+				this.cupArray = [];
+				this.innerBaseArray = [];
+				this.coffeeCup = new THREE.Group();
+				this.base = this.getBase();
+				this.coffeeCup.add(this.base);
+				this.camera = new THREE.PerspectiveCamera(75, getWidth()/getHeight(), 0.01, 1000);
+				this.camera.position.set(0,12,0);
+				this.camera.rotation.set(0.3,0,0);
+				this.cupArray[0].add(this.camera);
+			}
+			getObject() { return this.coffeeCup; }
+			getCamera() { return this.camera; }
+			animate(speed) {
+				this.cupArray.forEach((cup) => { cup.rotation.y += speed*15/1000; });
+				this.innerBaseArray.forEach((base) => { base.rotation.y -= speed*6/1000; });
+				this.base.rotation.y += speed*3/1000;
+			}
+		}
+
+		class Train extends Attraction {
+			getCarTopGeometry() {
+				const key = 'Train;CarTop';
+				if (!super.hasGeometry(key)) {
+					const geometry = new THREE.BufferGeometry();
+					const vertices = new Float32Array([
+						0.0,  0.3, -0.5,	// 0
+						0.0,  0.3,  0.5,	// 1
+						0.0, -0.3,  0.5,	// 2
+						0.0, -0.3, -0.5,	// 3
+						0.8, -0.1,  0.2,	// 4
+						0.8, -0.1, -0.2		// 5
+					]);
+					const indices = [1,0,2, 2,0,3, 0,1,4, 0,4,5, 5,4,2, 5,2,3, 4,1,2, 0,5,3];
+					geometry.setIndex(indices);
+					geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+					geometry.computeVertexNormals();
+					super.setGeometry(key, geometry);
+				}
+				return super.getGeometry(key);
+			}
+			getFirstCar(color) {
+				const head = new THREE.Group();
+				head.add(this.getCar(color));
+				// top
+				const top = new THREE.Mesh(this.getCarTopGeometry(), super.getMaterial(color));
+				top.scale.set(1.2, 1, 0.95);
+				top.position.set(0.45, 0.03, 0);
+				head.add(top);
+				return head;
+			}
+			getCar(color) {
+				const car = new THREE.Group();
+				const carBody = new THREE.Mesh(super.getCaseGeometry(1.05, 0.6, 0.9, 0.15, 0.15, 0.15), super.getMaterial(color));
+				car.add(carBody);
+				const chair = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('LiteGray'));
+				chair.scale.set(0.5, 0.25, 0.8);
+				chair.position.set(-0.22, -0.09, 0);
+				car.add(chair);
+
+				const boy1 = this.getBoy();
+				boy1.getObject().scale.set(0.8, 0.8, 0.8);
+				boy1.getObject().position.set(-0.2, -0.5, 0);
+				boy1.getObject().rotation.set(0, Math.PI/2, 0);
+				car.add(boy1.getObject());
+
+				return car;
+			}
+			getCappedTube(path, radius, material) {
+				const g = new THREE.Group();
+				const g1 = new THREE.TubeGeometry(path, 256, radius, 64, false);
+				const m1 = new THREE.Mesh(g1, material);
+				g.add(m1);
+				const cap1 = new THREE.Mesh(super.getGeometry('Circle'), material);
+				cap1.scale.set(radius, radius, radius);
+				const p1 = path.getPointAt(0);
+				cap1.position.copy(p1);
+				cap1.lookAt(p1.clone().add(path.getTangentAt(0)));
+				cap1.rotateY(Math.PI);
+				g.add(cap1);
+				const cap2 = new THREE.Mesh(super.getGeometry('Circle'), material);
+				cap2.scale.set(radius, radius, radius);
+				const p2 = path.getPointAt(1);
+				cap2.position.copy(p2);
+				cap2.lookAt(p2.clone().add(path.getTangentAt(1)));
+				g.add(cap2);
+				return g;
+			}
+			getRailPart(curve) {
+				const g = new THREE.Group();
+				const t1 = this.getCappedTube(curve, 0.05, super.getMaterial('MetalBlack'));
+				t1.scale.set(1, 3, 1);
+				g.add(t1);
+				const t2 = this.getCappedTube(curve, 0.1, super.getMaterial('MetalBlack'));
+				t2.scale.set(1, 0.4, 1);
+				t2.position.y += 0.15;
+				g.add(t2);
+				return g;
+			}
+			getBase() {
+				const rail = new THREE.Group();
+				rail.add(this.getRailPart(this.curve1));
+				rail.add(this.getRailPart(this.curve3));
+				return rail;
+			}
+			getBaseR() {
+				const rail = new THREE.Group();
+				rail.add(this.getRailPart(this.curve2));
+				const base = new THREE.Mesh(super.getGeometry('Cylinder'), new THREE.MeshStandardMaterial({color: 0xb0b090, metalness: 0.1, roughness: 0.9}));
+				base.scale.set(1.3, 0.1, 1.3);
+				base.position.y -= 0.09;
+				rail.add(base);
+				return rail;
+			}
+			locateCars() {
+				for (let i = 0; i < this.cars.length; ++i) {
+					const car = this.cars[i];
+					let pos = this.carPos + (this.cars.length - i)*0.009;
+					if (pos > 1) { pos -= 1; } else if (pos < 0) { pos += 1; }
+					const p1 = this.curve.getPoint(pos);
+					pos = this.carPos + (this.cars.length - i - 1)*0.009;
+					if (pos > 1) { pos -= 1; } else if (pos < 0) { pos += 1; }
+					const p2 = this.curve.getPoint(pos);
+					car.position.set(p2.x, 0.4, p2.z);
+					
+					const p = p1.clone();
+					p.sub(p2);
+					car.rotation.y = -Math.sign(p.z)*p.angleTo(new THREE.Vector3(1, 0, 0));
+				}
+			}
+			constructor() {
+				super();
+				this.train = new THREE.Group();
+				this.curve = super.getCurveXZ('M-26,0 C-26,-5 -20,-8 -17,-8 C-11,-8 -4,-4 -1,-1 L1,1 C4,4 11,8 17,8 C20,8 26,5 26,0 C26,-5 20,-8 17,-8 C11,-8 4,-4 1,-1 L-1,1 C-4,4 -11,8 -17,8 C-20,8 -26,5 -26,0');
+				this.curve1 = super.getCurveXZ('M-1,1 C-4,4 -11,8 -17,8 C-20,8 -26,5 -26,0 C-26,-5 -20,-8 -17,-8 C-11,-8 -4,-4 -1,-1');
+				this.curve2 = super.getCurveXZ('M-0.95,-0.95 L0.95,0.95');
+				this.curve3 = super.getCurveXZ('M1,1 C4,4 11,8 17,8 C20,8 26,5 26,0 C26,-5 20,-8 17,-8 C11,-8 4,-4 1,-1');
+				this.train.add(this.getBase());
+				this.baseR = this.getBaseR();
+				this.train.add(this.baseR);
+				this.cars = [];
+				this.cars.push(this.getFirstCar('Red'));
+				['Green', 'Blue', 'Yellow', 'Mazenta', 'Cyan'].forEach((colorStr) => { this.cars.push(this.getCar(colorStr)); })
+				for (let i = 0; i < this.cars.length; ++i) { this.train.add(this.cars[i]); }
+				this.carPos = 0;
+				this.locateCars();
+				this.camera = new THREE.PerspectiveCamera(100, getWidth()/getHeight(), 0.01, 1000);
+				this.camera.position.set(0, 1, 0);
+				this.camera.rotation.set(0, -Math.PI/2+0.7, 0);
+				this.cars[0].add(this.camera);
+			}
+			getObject() { return this.train; }
+			getCamera() { return this.camera; }
+			animate(speed) {
+				this.carPos += speed*0.3/1000;
+				if (this.carPos > 1) { this.carPos -= 1; } else if (this.carPos < 0) { this.carPos += 1; }
+				this.locateCars();
+				const delta = Math.abs(speed/300);
+				if (this.carPos > 0.5)	{ this.baseR.rotation.y = Math.min(this.baseR.rotation.y+delta, Math.PI/2); }
+				else					{ this.baseR.rotation.y = Math.max(this.baseR.rotation.y-delta, 0); }
+			}
+		}
+
+		class Symbol extends Attraction {
+			updateClockCanvas() {
+				const now = new Date();
+				const hours = String(now.getHours()).padStart(2, '0');
+				const minutes = String(now.getMinutes()).padStart(2, '0');
+				const seconds = String(now.getSeconds()).padStart(2, '0');
+				const timeString = `${hours}:${minutes}:${seconds}`;
+				const ctx = this.clockCanvas.getContext('2d');
+				ctx.fillStyle = '#202020';
+				ctx.fillRect(0, 0, this.clockCanvas.width, this.clockCanvas.height);
+				ctx.fillStyle = '#00ffcc';
+				ctx.font = 'Bold 60px monospace';
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(timeString, this.clockCanvas.width/2, this.clockCanvas.height/2);
+			}
+			constructor(texture) {
+				super();
+				this.symbol = new THREE.Group();
+				
+				const mSide1 = new THREE.MeshStandardMaterial({roughness: 0.5, emissive:0x222222, map: texture});
+				const mSide2 = new THREE.MeshStandardMaterial({roughness: 0.5, emissive:0x222222, map: texture});
+				const logoBoard = new THREE.Mesh(super.getGeometry('Cylinder'), [super.getMaterial('White'), mSide1, mSide2]);
+				logoBoard.scale.set(5, 1, 5);
+				logoBoard.rotation.x = Math.PI/2;
+				
+				this.clockCanvas = document.createElement('canvas');
+				this.clockCanvas.width = 256;
+				this.clockCanvas.height = 128;
+				this.clockTexture = new THREE.CanvasTexture(this.clockCanvas);
+				const box = super.getGeometry('Box');
+				const cSide1 = new THREE.MeshStandardMaterial({roughness: 0.5, emissive:0x222222, map: this.clockTexture});
+				const cSide2 = super.getMaterial('MetalBlack');
+				const clockBoard = new THREE.Mesh(box, [cSide2, cSide2, cSide2, cSide2, cSide1, cSide1]);
+				clockBoard.scale.set(7, 2.5, 0.9);
+				clockBoard.position.y = -6.5;
+				
+				const pole = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('LiteYellow'));
+				pole.scale.set(0.4, 25, 0.4);
+				pole.position.y = -13;
+				this.symbol.add(pole, logoBoard, clockBoard);
+				this.symbol.scale.set(0.15, 0.15, 0.15);
+			}
+			getObject() { return this.symbol; }
+			getCamera() { return null; }
+			animate(speed) {
+				this.symbol.rotation.y += 0.001*speed;
+				this.updateClockCanvas();
+				this.clockTexture.needsUpdate = true;
+			}
+		}
+
+		class Fountain extends Attraction {
+			static G = 0.001;
+			getTorusGeometry() {
+				const key = 'Fountain:Torus';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.TorusGeometry(10, 1, 64, 64));
+				}
+				return super.getGeometry(key);
+			}
+			getDropsGeometry() {
+				if (this.dropGeometry != null) { this.dropGeometry.dispose(); }
+				const pos = [];
+				for (let i = 0; i < this.dropInfos.length; ++i) {
+					let [x, y, z, vx, vy, vz] = this.dropInfos[i];
+					pos.push(x, y, z);
+				}
+				this.dropGeometry = new THREE.BufferGeometry();
+				this.dropGeometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+				return this.dropGeometry;
+			}
+			getDropInfo(time = 0) {
+				const r = Math.random()*0.5+0.4;
+				const theta = Math.random()*Math.PI*2;
+				let x = Math.sin(theta)*r;
+				let y = 6;
+				let z = Math.cos(theta)*r;
+				let vx = x*0.025;
+				let vy = Math.random()*0.03+Math.sin(this.tick*0.005)*0.05+0.1;
+				let vz = z*0.025;
+				if (time != 0) {
+					x += vx*time;
+					y += vy*time - 0.5*Fountain.G*time*time;
+					z += vz*time;
+					vy -= Fountain.G*time;
+				}
+				return [x, y, z, vx, vy, vz];
+			}
+			constructor() {
+				super();
+				this.tick = 0;
+				this.fountain = new THREE.Group();
+				const water = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('LiteBlue'));
+				water.scale.set(10, 1, 10);
+				this.fountain.add(water);
+				const torus1 = new THREE.Mesh(this.getTorusGeometry(), super.getMaterial('Gray'));
+				torus1.scale.set(1, 1, 1.5);
+				torus1.rotation.x = Math.PI/2;
+				this.fountain.add(torus1);
+				const torus2 = new THREE.Mesh(this.getTorusGeometry(), super.getMaterial('Gray'));
+				torus2.scale.set(0.6, 0.6, 1.4);
+				torus2.rotation.x = Math.PI/2;
+				this.fountain.add(torus2);
+				const cylinder = new THREE.Mesh(super.getGeometry('Cylinder'), super.getMaterial('LiteGray'));
+				cylinder.scale.set(1, 6, 1);
+				cylinder.position.y = 3;
+				this.fountain.add(cylinder);
+				this.dropInfos = [];
+				for (let i = 0; i < 3000; ++i) {
+					let info = null;
+					while (info == null || info[1] < 0) { info = this.getDropInfo(300*Math.random()); }
+					this.dropInfos.push(info);
+				}
+				this.dropGeometry = null;
+				this.drops = new THREE.Points(this.getDropsGeometry(), new THREE.PointsMaterial({size: 0.03, color: 0xc0c0ff}));
+				this.fountain.add(this.drops);
+				this.fountain.scale.set(0.15, 0.15, 0.15);
+			}
+			getObject() { return this.fountain; }
+			getCamera() { return null; }
+			animate(speed) {
+				for (let i = 0; i < this.dropInfos.length; ++i) {
+					let [x, y, z, vx, vy, vz] = this.dropInfos[i];
+					vy -= Fountain.G;
+					this.dropInfos[i] = (y > 0)?[x+vx, y+vy, z+vz, vx, vy, vz]:this.getDropInfo(0);
+				}
+				this.drops.geometry = this.getDropsGeometry();
+				++this.tick;
+			}
+		}
+
+		class Firework extends Attraction {
+			static G = 0.0001;
+			getFireTubeGeometry() {
+				const key = 'Firework:Tube';
+				if (!super.hasGeometry(key)) {
+					const points = [];
+					points.push(new THREE.Vector2(0.8, 0.5));
+					points.push(new THREE.Vector2(0.8,-0.5));
+					points.push(new THREE.Vector2(1.0,-0.5));
+					points.push(new THREE.Vector2(1.0, 0.5));
+					points.push(new THREE.Vector2(0.8, 0.5));
+					const geometry = new THREE.LatheGeometry(points, 64);
+					super.setGeometry(key, geometry);
+				}
+				return super.getGeometry(key);
+			}
+			getSparksGeometry(sparkInfos) {
+				const pos = [];
+				for (let i = 0; i < sparkInfos.length; ++i) {
+					let [x, y, z, vx, vy, vz] = sparkInfos[i];
+					pos.push(x, y, z);
+				}
+				const sparksGeometry = new THREE.BufferGeometry();
+				sparksGeometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+				return sparksGeometry;
+			}
+			getSparksMaterial() {
+				const colors = [0xff8080, 0x80ff80, 0x8080ff, 0xffff80, 0xff80ff, 0x80ffff, 0xffffff];
+				return new THREE.PointsMaterial({size: 0.03, color: colors[Math.floor(Math.random()*7)]});
+			}
+			getSparkInfo(sizeRate, vRate) {
+				const x = Math.random()-0.5;
+				const y = Math.random()-0.5;
+				const z = Math.random()-0.5;
+				const vx = x*(Math.random()-0.5);
+				const vy = y*(Math.random()-0.5) + this.v1;
+				const vz = z*(Math.random()-0.5);
+				const t = 100 + Math.random()*200;
+				return [x*sizeRate, y*sizeRate, z*sizeRate, vx*vRate, vy*vRate, vz*vRate, t];
+			}
+			reset(tInit1 = 0, tInit2 = 100) {
+				this.tick = 0;
+				this.v1 = 0.05*(Math.random()-0.5)+0.1;
+				this.t0 = tInit2*Math.random() + tInit1;
+				this.t1 = this.t0 + 50*Math.random()+220;
+				this.sparkInfos1 = [];
+				for (let i = Math.random()*500 + 800; i > 0; --i) { this.sparkInfos1.push(this.getSparkInfo(0.05, 0.13)); }
+				this.sparkInfos2 = [];
+				for (let i = Math.random()*500 + 300; i > 0; --i) { this.sparkInfos2.push(this.getSparkInfo(0.04, 0.08)); }
+			}
+			constructor() {
+				super();
+				this.reset(640, 100);
+				this.firework = new THREE.Group();
+				this.sparks1 = new THREE.Points(this.getSparksGeometry(this.sparkInfos1), this.getSparksMaterial());
+				this.firework.add(this.sparks1);
+				this.sparks2 = new THREE.Points(this.getSparksGeometry(this.sparkInfos2), this.getSparksMaterial());
+				this.firework.add(this.sparks2);
+				const tube = new THREE.Mesh(this.getFireTubeGeometry(), super.getMaterial('LiteRed'));
+				tube.scale.set(0.1, 0.3, 0.1);
+				this.firework.add(tube);
+				this.firework.scale.set(0.5,0.5,0.5);
+			}
+			getObject() { return this.firework; }
+			getCamera() { return null; }
+			animate(speed) {
+				++this.tick;
+				if (this.tick < this.t0) { return; }
+				else if (this.tick < this.t1) {
+					for (let i = 0; i < this.sparkInfos1.length; ++i) {
+						const [x, y, z, vx, vy, vz, t] = this.sparkInfos1[i];
+						this.sparkInfos1[i] = [x, y+this.v1, z, vx, vy, vz, t];
+					}
+					for (let i = 0; i < this.sparkInfos2.length; ++i) {
+						const [x, y, z, vx, vy, vz, t] = this.sparkInfos2[i];
+						this.sparkInfos2[i] = [x, y+this.v1, z, vx, vy, vz, t];
+					}
+				}
+				else if (this.sparkInfos1.length + this.sparkInfos2.length > 0) {
+					const newInfos1 = [];
+					for (let i = 0; i < this.sparkInfos1.length; ++i) {
+						const [x, y, z, vx, vy, vz, t] = this.sparkInfos1[i];
+						if (t > 0) { newInfos1.push([x+vx, y+vy, z+vz, vx, vy-Firework.G, vz, t-1]); }
+					}
+					this.sparkInfos1 = newInfos1;
+					const newInfos2 = [];
+					for (let i = 0; i < this.sparkInfos2.length; ++i) {
+						const [x, y, z, vx, vy, vz, t] = this.sparkInfos2[i];
+						if (t > 0) { newInfos2.push([x+vx, y+vy, z+vz, vx, vy-Firework.G, vz, t-1]); }
+					}
+					this.sparkInfos2 = newInfos2;
+				}
+				else {
+					this.reset(0, 100);
+					this.sparks1.material.dispose();
+					this.sparks1.material = this.getSparksMaterial();
+					this.sparks2.material.dispose();
+					this.sparks2.material = this.getSparksMaterial();
+				}
+				this.sparks1.geometry.dispose();
+				this.sparks1.geometry = this.getSparksGeometry(this.sparkInfos1);
+				this.sparks2.geometry.dispose();
+				this.sparks2.geometry = this.getSparksGeometry(this.sparkInfos2);
+			}
+		}
+
+		class Bench extends Attraction {
+			getSide1Geometry() {
+				const key = 'Bench:Side1';
+				if (!super.hasGeometry(key)) {
+					const str = 'M -16,-1 C 12,-1 9,4 17,-26 C 18,-28 21,-27 20,-25 C 12,6 17,2 -16,2 C -19,2 -18,-1 -16,-1';
+					const settings = {curveSegments: 64, steps: 1, depth: 3, bevelEnabled: true, bevelThickness: 0, bevelSize: 0, bevelOffset: 0, bevelSegments: 1};
+					super.setGeometry(key, new THREE.ExtrudeGeometry(super.getPath(str, new THREE.Shape()), settings));
+				}
+				return super.getGeometry(key);
+			}
+			getSide2Geometry() {
+				const key = 'Bench:Side2';
+				if (!super.hasGeometry(key)) {
+					const str = 'M -14,2 C -14,6 -8,11 -3,11 C -9,11 -14,16 -14,20 L -12,20 C -12,16 -6,12 -1,12 C 5,12 11,16 11,20 L 13,20 ' +
+								'C 13,16 7,11 1,11 C 8,11 13,3 14,-3 C 12,0 12,0 10,1 C 10,5 4,10 -1,10 C -5,10 -12,6 -12,2 L -14,2';
+					const settings = {curveSegments: 64, steps: 1, depth: 3, bevelEnabled: true, bevelThickness: 0, bevelSize: 0, bevelOffset: 0, bevelSegments: 1};
+					super.setGeometry(key, new THREE.ExtrudeGeometry(super.getPath(str, new THREE.Shape()), settings));
+				}
+				return super.getGeometry(key);
+			}
+			getSide() {
+				const side = new THREE.Group();
+				side.add(new THREE.Mesh(this.getSide1Geometry(), super.getMaterial('MetalBlack')));
+				side.add(new THREE.Mesh(this.getSide2Geometry(), super.getMaterial('MetalBlack')));
+				side.scale.set(0.17, 0.17, 0.17);
+				side.rotation.set(Math.PI, -Math.PI/2, 0);
+				return side;
+			}
+			constructor() {
+				super();
+				this.bench = new THREE.Group();
+				const boards = [
+					// rx, ry, rz,  x, y,   z
+					[-0.30,	0, 0,	0, 5.8,	-0.9],
+					[-0.20,	0, 0,	0, 4.6,	-0.7],
+					[-0.20,	0, 0,	0, 3.4,	-0.5],
+					[-0.70, 0, 0,	0, 2.3,  0.0],
+					[ 1.45, 0, 0,	0, 2.0,	 1.0],
+					[ 1.57, 0, 0,	0, 2.1,	 2.1],
+					[ 1.57, 0, 0,	0, 2.1,	 3.2],
+					[ 1.65, 0, 0,	0, 2.0,	 4.3]
+				];
+				boards.forEach((p) => {
+					const board = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('WoodYellow'));
+					board.scale.set(16, 0.8, 0.2);
+					board.rotation.set(p[0], p[1], p[2]);
+					board.position.set(p[3], p[4], p[5]);
+					this.bench.add(board);
+				});
+				const material = super.getMaterial('MetalBlack');
+				const left = this.getSide();
+				left.position.set(-7.5, 2.1, 2);
+				this.bench.add(left);
+				const right = this.getSide();
+				right.position.set(8.5, 2.1, 2);
+				this.bench.add(right);
+				this.bench.scale.set(0.11, 0.11, 0.11);
+			}
+			getObject() { return this.bench; }
+			getCamera() { return null; }
+			animate(speed) {}
+		}
+
+		class Drone extends Attraction {
+			getBodyGeometry() {
+				const key = 'Drone:Body';
+				if (!super.hasGeometry(key)) {
+					const str = 'M-10,-8 C-13,-8 -18,-5 -18,0 C-18,5 -13,8 -10,8 L12,8 C15,8 15,-8 12,-8 L-10,-8';
+					const settings = {"steps": 8, "depth": 3, "bevelEnabled": true, "bevelThickness": 3, "bevelSize": 3, "bevelOffset": 0, "bevelSegments": 12};
+					super.setGeometry(key, new THREE.ExtrudeGeometry(super.getPath(str, new THREE.Shape()), settings));
+				}
+				return super.getGeometry(key);
+			}
+			getBlades1Geometry() {
+				const key = 'Drone:Blades1';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.CapsuleGeometry(2, 4, 64));
+				}
+				return super.getGeometry(key);
+			}
+			getBlades2Geometry() {
+				const key = 'Drone:Blades2';
+				if (!super.hasGeometry(key)) {
+					super.setGeometry(key, new THREE.LatheGeometry(super.getPath('M13,-2 L13,2 L12,2 L12,-2 Z').getPoints(64), 64));
+				}
+				return super.getGeometry(key);
+			}
+			getBlade() {
+				const blade = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('MetalBlack'));
+				blade.scale.set(10, 3.5, 0.3);
+				blade.rotation.set(-1, 0, 0);
+				return blade;
+			}
+			getBlades() {
+				const blades = new THREE.Group();
+				const blade1 = new THREE.Group();
+				blade1.add(this.getBlade());
+				blade1.rotation.set(0, Math.PI/2*0, 0);
+				blade1.position.set(-6, 0, 0);
+				blades.add(blade1);
+				const blade2 = new THREE.Group();
+				blade2.add(this.getBlade());
+				blade2.rotation.set(0, Math.PI/2*1, 0);
+				blade2.position.set(0, 0, 6);
+				blades.add(blade2);
+				const blade3 = new THREE.Group();
+				blade3.add(this.getBlade());
+				blade3.rotation.set(0, Math.PI/2*2, 0);
+				blade3.position.set(6, 0, 0);
+				blades.add(blade3);
+				const blade4 = new THREE.Group();
+				blade4.add(this.getBlade());
+				blade4.rotation.set(0, Math.PI/2*3, 0);
+				blade4.position.set(0, 0, -6);
+				blades.add(blade4);
+				blades.add(new THREE.Mesh(this.getBlades1Geometry(), super.getMaterial('Gray')));
+				blades.add(new THREE.Mesh(this.getBlades2Geometry(), super.getMaterial('Gray')));
+				return blades;
+			}
+			getPillar() {
+				const pillar = new THREE.Mesh(super.getGeometry('Box'), super.getMaterial('MetalBlack'));
+				pillar.scale.set(51, 1, 4);
+				return pillar;
+			}
+			getBody() {
+				const body = new THREE.Mesh(this.getBodyGeometry(), super.getMaterial('Gray'));
+				body.rotation.set(Math.PI/2, 0, 0);
+				body.position.set(0, 2, 0);
+				return body;
+			}
+			constructor() {
+				super();
+				this.drone = new THREE.Group();
+				this.blades1 = this.getBlades();
+				this.blades1.position.set(-30, 0, -23);
+				this.drone.add(this.blades1);
+				this.blades2 = this.getBlades();
+				this.blades2.rotation.set(Math.PI, 0, 0);
+				this.blades2.position.set( 30, 0, -23);
+				this.drone.add(this.blades2);
+				this.blades3 = this.getBlades();
+				this.blades3.rotation.set(Math.PI, 0, 0);
+				this.blades3.position.set(-30, 0,  23);
+				this.drone.add(this.blades3);
+				this.blades4 = this.getBlades();
+				this.blades4.position.set( 30, 0,  23);
+				this.drone.add(this.blades4);
+				const pillar1 = this.getPillar();
+				pillar1.rotation.set(0, -0.65, 0);
+				this.drone.add(pillar1);
+				const pillar2 = this.getPillar();
+				pillar2.rotation.set(0,  0.65, 0);
+				this.drone.add(pillar2);
+				this.drone.add(this.getBody());
+				this.drone.rotation.y = -Math.PI/2;
+				this.camera = new THREE.PerspectiveCamera(90, getWidth()/getHeight(), 0.01, 10000);
+				this.camera.position.set(0, -20, 0);
+				this.camera.lookAt(-40, -40, 0);
+				this.drone.add(this.camera);
+				this.drone.scale.set(0.01, 0.01, 0.01);
+				this.fb = 0;
+				this.lr = 0;
+				this.ud = 0;
+			}
+			getObject() { return this.drone; }
+			getCamera() { return this.camera; }
+			setParameter(fb, lr, ud) {
+				this.fb = fb;
+				this.lr = lr;
+				this.ud = ud;
+			}
+			animate(speed) {
+				this.blades1.rotation.y += 0.3;
+				this.blades2.rotation.y += 0.3;
+				this.blades3.rotation.y += 0.3;
+				this.blades4.rotation.y += 0.3;
+				this.drone.rotation.y -= this.lr*0.002;
+				this.drone.position.y = Math.min(20, Math.max(this.drone.position.y - this.ud*0.01, 2));
+				this.drone.position.x = Math.min(21, Math.max(this.drone.position.x + this.fb*0.005*Math.cos(this.drone.rotation.y), -21));
+				this.drone.position.z = Math.min(21, Math.max(this.drone.position.z - this.fb*0.005*Math.sin(this.drone.rotation.y), -21));
+			}
+		}
+
+		function getDesk() {
+			const mesh = new THREE.Mesh(new THREE.BoxGeometry(64, 1, 32), new THREE.MeshStandardMaterial({color: 0xb0b090, metalness: 0, roughness: 1}));
+			mesh.position.y = -0.5;
+			return mesh;
+		}
+		
+		const iSpeed = document.querySelector('#iSpeed');
+		let currentSpeed = 0;
+		document.querySelector('#bStop').addEventListener('click', () => {iSpeed.value = 0; });
+		const canvas = document.querySelector('#canvas');
+		function getWidth()  { return canvas.getBoundingClientRect().width; }
+		function getHeight() { return canvas.getBoundingClientRect().height; }
+
+		const scene = new THREE.Scene();
+
+		const directionLight = new THREE.DirectionalLight(0xffffff, 1);
+		directionLight.position.set(30, 15, 30);
+		directionLight.castShadow = true;
+		Object.assign(directionLight.shadow.mapSize, {width: 1024, height: 1024});
+		Object.assign(directionLight.shadow.camera, {left: -30, right: 30, top: 30, bottom: -30, near: 0.1, far: 100});
+		directionLight.shadow.bias = -0.0001;
+		scene.add(directionLight);
+		const ambientLight = new THREE.AmbientLight(0x999999, 3);
+		scene.add(ambientLight);
+
+		const cameraHelper = new THREE.CameraHelper(directionLight.shadow.camera);
+//		scene.add(cameraHelper);
+		
+		const ferrisWheel = new FerrisWheel();
+		ferrisWheel.getObject().rotation.y = 0.5;
+		ferrisWheel.setPosition(-15, 0, -5);
+		const merryGoRound = new MerryGoRound();
+		merryGoRound.setPosition(14, 0, -5);
+		const coffeeCup = new CoffeeCup();
+		coffeeCup.setPosition(0, 0, 8);
+		const train = new Train();
+		train.setPosition(0, -0.1, -5);
+		const symbol = new Symbol(logoTexture);
+		symbol.setPosition(-14, -0.1, 9);
+		const fountain = new Fountain();
+		fountain.setPosition(13, -0.1, 8);
+		const firework1 = new Firework();
+		firework1.setPosition(-11, 0, 5);
+		const firework2 = new Firework();
+		firework2.setPosition( 8, 0, 5);
+		const firework3 = new Firework();
+		firework3.setPosition(0, 0, -2);
+		const actors = [ferrisWheel, merryGoRound, coffeeCup, train, symbol, fountain, firework1, firework2, firework3];
+//		const actors = [];
+		actors.forEach((actor) => {
+			const object = actor.getObject();
+			object.traverse((obj) => {
+				if (obj instanceof THREE.Mesh) { obj.receiveShadow = true; obj.castShadow = true; }
+			});
+			scene.add(object);
+		});
+		
+		const drone = new Drone();
+		drone.setPosition(0, 6, 21);
+		const object = drone.getObject();
+		object.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) { obj.receiveShadow = true; obj.castShadow = true; }
+		});
+		scene.add(object);
+		
+		{
+			const bench1 = new Bench();
+			bench1.getObject().rotation.y = 0.7;
+			bench1.setPosition(-13, 0, 8.3);
+			const bench2 = new Bench();
+			bench2.getObject().rotation.y = 0.7 - Math.PI;
+			bench2.setPosition(-13.3, 0, 8.0);
+			const bench3 = new Bench();
+			bench3.getObject().rotation.y = -0.9;
+			bench3.setPosition(28, 0, -12);
+			const bench4 = new Bench();
+			bench4.getObject().rotation.y = 0.5;
+			bench4.setPosition(10, 0, 6);
+			const bench5 = new Bench();
+			bench5.getObject().rotation.y = -0.7;
+			bench5.setPosition(16, 0, 6);
+			[getDesk(), bench1.getObject(), bench2.getObject(), bench3.getObject(), bench4.getObject(), bench5.getObject()].forEach((object) => {
+				object.traverse((obj) => {
+					if (obj instanceof THREE.Mesh) { obj.receiveShadow = true; obj.castShadow = true; }
+				});
+				scene.add(object);
+			});
+		}
+		
+		const cameraFix = new THREE.PerspectiveCamera(60, getWidth()/getHeight(), 0.01, 1000);
+		cameraFix.position.set(0, 4, 22);
+		const renderer = new THREE.WebGLRenderer();
+		renderer.setSize(getWidth(), getHeight());
+		renderer.setClearColor(0xd0a050);
+		renderer.shadowMap.enabled = true;
+		const controls = new OrbitControls(cameraFix, renderer.domElement);
+		Object.assign(controls, {rotateSpeed: 0.5, enableDamping: true, dampingFactor: 0.05});
+
+		function setDaypart() {
+			if (document.querySelector('#evening[name="daypart"]').checked) {
+				directionLight.position.set(30, 10, 30);
+				Object.assign(directionLight.shadow.camera, {left: -30, right: 30, top: 30, botton: -30, near: 0.1, far: 100});
+				directionLight.intensity = 1;
+				ambientLight.intensity = 1;
+				renderer.setClearColor(0xd0a050);
+				directionLight.shadow.camera.updateProjectionMatrix();
+				cameraHelper.update()
+			}
+			else if (document.querySelector('#noon[name="daypart"]').checked) {
+				directionLight.position.set(30, 90, 30);			
+				Object.assign(directionLight.shadow.camera, {left: -30, right: 30, top: 30, botton: -30, near: 60, far: 150});
+				directionLight.intensity = 5;
+				ambientLight.intensity = 2;
+				renderer.setClearColor(0x0080ff);
+				directionLight.shadow.camera.updateProjectionMatrix();
+				cameraHelper.update()
+			}
+			else if (document.querySelector('#night[name="daypart"]').checked) {
+				directionLight.position.set(30, 10, 30);
+				Object.assign(directionLight.shadow.camera, {left: -30, right: 30, top: 30, botton: -30, near: 0.1, far: 100});
+				directionLight.intensity = 0;
+				ambientLight.intensity = 2;
+				renderer.setClearColor(0x333333);
+				directionLight.shadow.camera.updateProjectionMatrix();
+				cameraHelper.update()
+			}
+			else { return; }
+		}
+		
+		setDaypart();
+		document.querySelectorAll('input[name="daypart"]').forEach((element) => element.addEventListener('change', setDaypart));
+		canvas.appendChild(renderer.domElement);
+		
+		let frameCount = 0;
+		function animate() {
+			function getCamera() {
+				let camera = cameraFix;
+				if (document.querySelector('#ferris[name="camera"]').checked) { camera = ferrisWheel.getCamera(); }
+				if (document.querySelector('#merry[name="camera"]') .checked) { camera = merryGoRound.getCamera(); }
+				if (document.querySelector('#coffee[name="camera"]').checked) { camera = coffeeCup.getCamera(); }
+				if (document.querySelector('#train[name="camera"]') .checked) { camera = train.getCamera(); }
+				if (document.querySelector('#drone[name="camera"]') .checked) { camera = drone.getCamera(); }
+				camera.aspect = getWidth() / getHeight();
+				camera.updateProjectionMatrix();
+				return camera;
+			}
+			++frameCount;
+			if (frameCount%2 === 0) {
+				renderer.setSize(getWidth(), getHeight());
+				const camera = getCamera();
+				if (camera == cameraFix) { controls.target.set(0,4,0); controls.update(); }
+				renderer.render(scene, camera);
+				const target = Number(iSpeed.value);
+				if (currentSpeed != target) { currentSpeed = (currentSpeed < target)?Math.min(currentSpeed+0.01, target):Math.max(currentSpeed-0.01, target); }
+				actors.forEach((actor) => actor.animate(currentSpeed));
+				
+				drone.setParameter(Number(document.querySelector('#droneFB').value), Number(document.querySelector('#droneLR').value), Number(document.querySelector('#droneUD').value));
+				drone.animate(currentSpeed);
+			}
+			requestAnimationFrame(animate);
+		}
+
+		animate();
+		</script>
+	</body>
+</html>
