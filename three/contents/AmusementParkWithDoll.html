@@ -316,13 +316,7 @@
 
 		class Doll extends Animatable {
 			#debug = false;
-
-			setName(g, name) {
-				g.traverse((child) => {
-					if (child.isMesh && (child.name == null || child.name.length == 0)) { child.name = name; }
-				});
-			}
-			createTextureFace() {
+			static createTextureFace() {
 				const canvas = document.createElement('canvas');
 				canvas.width = 512;
 				canvas.height = 256;
@@ -357,7 +351,9 @@
 				const texture = new THREE.CanvasTexture(canvas);
 				return texture;
 			}
-			createTextureFB(offset=0, point=80) {
+			static TEXTURE_FACE = Doll.createTextureFace();
+
+			static createTextureFB(offset=0, point=80) {
 				const canvas = document.createElement('canvas');
 				canvas.width = 512;
 				canvas.height = 256;
@@ -373,7 +369,10 @@
 				const texture = new THREE.CanvasTexture(canvas);
 				return texture;
 			}
-			createTextureIO() {
+			static TEXTURE_FB1 = Doll.createTextureFB();
+			static TEXTURE_FB2 = Doll.createTextureFB(25, 50);
+			
+			static createTextureIO() {
 				const canvas = document.createElement('canvas');
 				canvas.width = 512;
 				canvas.height = 256;
@@ -389,9 +388,16 @@
 				const texture = new THREE.CanvasTexture(canvas);
 				return texture;
 			}
+			static TEXTURE_IO = Doll.createTextureIO();
+			
+			setName(g, name) {
+				g.traverse((child) => {
+					if (child.isMesh && (child.name == null || child.name.length == 0)) { child.name = name; }
+				});
+			}
 			createHead() {
 				const mat = this.skin.clone();
-				mat.map = (this.#debug)?this.createTextureFB():this.createTextureFace();
+				mat.map = (this.#debug)?Doll_TEXTURE_FB1:Doll.TEXTURE_FACE;
 				const g = new THREE.Group();
 				const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.16), mat);
 				m1.scale.set(0.8,1.0,0.9);
@@ -439,7 +445,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone(); 
-					mat.map = this.createTextureIO();
+					mat.map = Doll.TEXTURE_IO;
 				}
 				
 				const g = new THREE.Group();
@@ -459,7 +465,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone(); 
-					mat.map = this.createTextureIO();
+					mat.map = Doll.TEXTURE_IO;
 				}
 
 				const g = new THREE.Group();
@@ -478,7 +484,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureIO();
+					mat.map = Doll.TEXTURE_IO;
 				}
 				
 				const g = new THREE.Group();
@@ -507,7 +513,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureIO();
+					mat.map = Doll.TEXTURE_IO;
 				}
 				
 				const g = new THREE.Group();
@@ -544,7 +550,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB();
+					mat.map = Doll_TEXTURE_FB1;
 				}
 
 				const g = new THREE.Group();
@@ -564,7 +570,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB();
+					mat.map = Doll_TEXTURE_FB1;
 				}
 
 				const g = new THREE.Group();
@@ -584,7 +590,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB();
+					mat.map = Doll_TEXTURE_FB1;
 				}
 
 				const g = new THREE.Group();
@@ -604,7 +610,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB();
+					mat.map = Doll_TEXTURE_FB1;
 				}
 
 				const g = new THREE.Group();
@@ -624,7 +630,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB();
+					mat.map = Doll_TEXTURE_FB1;
 				}
 				
 				const g = new THREE.Group();
@@ -651,7 +657,7 @@
 				let mat = this.skin;
 				if (this.#debug) {
 					mat = mat.clone();
-					mat.map = this.createTextureFB(25, 50);
+					mat.map = Doll.TEXTURE_FB2;
 				}
 				
 				const g = new THREE.Group();
@@ -697,6 +703,7 @@
 				this.shirt = shirt ?? new THREE.MeshStandardMaterial({color: 0xee3030});
 				this.pants = pants ?? new THREE.MeshStandardMaterial({color: 0x303030});
 				this.shoes = shoes ?? new THREE.MeshStandardMaterial({color: 0xcccccc});
+				
 				this.doll = new THREE.Group();
 				this.sphere = new THREE.SphereGeometry(1);
 				this.all = new THREE.Group();
@@ -793,7 +800,6 @@
 			}
 			constructor(id, skin, shirt, pants, shoes) {
 				super(id, skin, shirt, pants, shoes);
-				this.object.scale.set(120/180, 120/180, 120/180);
 			}
 		}
 		
@@ -803,13 +809,17 @@
 			static #geometryMap = new Map();
 			getGeometry(key) { return Attraction.#geometryMap.get(key); }
 			hasGeometry(key) { return Attraction.#geometryMap.has(key); }
-			setGeometry(key, geometry) { Attraction.#geometryMap.set(key, geometry); }
+			setGeometry(key, geometry) {
+				if (!this.hasGeometry(key)) { Attraction.#geometryMap.set(key, geometry); }
+			}
 			
 			static #materialMap = new Map();
 			getMaterial(key) { return Attraction.#materialMap.get(key); }
 			hasMaterial(key) { return Attraction.#materialMap.has(key); }
-			setMaterial(key, material) { Attraction.#materialMap.set(key, material); }
-
+			setMaterial(key, material) {
+				if (!this.hasMaterial(key)) { Attraction.#materialMap.set(key, material); }
+			}
+			
 			getPoints(pointArray) {
 				const points = [];
 				pointArray.forEach(([x,y]) => points.push(new THREE.Vector2(x, y)));
@@ -1009,7 +1019,7 @@
 			}
 			constructor() {
 				if (new.target === Attraction) { throw new Error('Cannot instansiate Attraction'); }
-				
+
 				this.setGeometry('Box',			new THREE.BoxGeometry(1, 1, 1));
 				this.setGeometry('Sphere',		new THREE.SphereGeometry(1, 64, 32));
 				this.setGeometry('Cylinder',	new THREE.CylinderGeometry(1, 1, 1, 64));
@@ -1168,10 +1178,12 @@
 				switch (Math.floor(Math.random() * 3)) {
 				case 0: {
 					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(120/180, 120/180, 120/180);
 					boy1.getObject().position.set(0, 0, 0.3);
 					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
 					chair1.add(boy1.getObject());
 					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(120/180, 120/180, 120/180);
 					boy2.getObject().position.set(0, 0, 0.3);
 					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
 					chair2.add(boy2.getObject());
@@ -1179,6 +1191,7 @@
 				break;
 				case 1: {
 					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(120/180, 120/180, 120/180);
 					boy1.getObject().position.set(0, 0.33, 0.3);
 					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
 					const papa1 = this.getPapa();
@@ -1186,6 +1199,7 @@
 					papa1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
 					chair1.add(boy1.getObject(), papa1.getObject());
 					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(120/180, 120/180, 120/180);
 					boy2.getObject().position.set(0, 0, 0.3);
 					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
 					chair2.add(boy2.getObject());
@@ -1193,6 +1207,7 @@
 				break;
 				case 2: {
 					const boy1 = this.getBoy();
+					boy1.getObject().scale.set(120/180, 120/180, 120/180);
 					boy1.getObject().position.set(0, 0.33, 0.3);
 					boy1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
 					const papa1 = this.getPapa();
@@ -1200,6 +1215,7 @@
 					papa1.getObject().rotation.set(-Math.PI/2, -Math.PI/2, 0);
 					chair1.add(boy1.getObject(), papa1.getObject());
 					const boy2 = this.getBoy();
+					boy2.getObject().scale.set(120/180, 120/180, 120/180);
 					boy2.getObject().position.set(0, -0.33, 0.3);
 					boy2.getObject().rotation.set(-Math.PI/2,  Math.PI/2, 0);
 					const papa2 = this.getPapa();
@@ -1504,52 +1520,52 @@
 				switch (Math.floor(Math.random() * 3)) {
 				case 0: {
 					const boy1 = this.getBoy();
-					boy1.getObject().scale.set(8, 8, 8);
-					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().scale.set(7, 7, 7);
+					boy1.getObject().position.set(0, -1, 6);
 					boy1.getObject().rotation.set(0, Math.PI, 0);
 					const boy2 = this.getBoy();
-					boy2.getObject().scale.set(8, 8, 8);
-					boy2.getObject().position.set(0, -1.5, -6);
+					boy2.getObject().scale.set(7, 7, 7);
+					boy2.getObject().position.set(0, -1, -6);
 					boy2.getObject().rotation.set(0, 0, 0);
 					mesh.add(boy1.getObject(), boy2.getObject());
 				}
 				break;
 				case 1: {
 					const boy1 = this.getBoy();
-					boy1.getObject().scale.set(8, 8, 8);
-					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().scale.set(7, 7, 7);
+					boy1.getObject().position.set(0, -1, 6);
 					boy1.getObject().rotation.set(0, Math.PI, 0);
 					const papa1 = this.getPapa();
-					papa1.getObject().scale.set(8, 8, 8);
-					papa1.getObject().position.set(0, -1.2, -6);
+					papa1.getObject().scale.set(10, 10, 10);
+					papa1.getObject().position.set(0, -3, -6);
 					papa1.getObject().rotation.set(0, 0, 0);
 					const boy2 = this.getBoy();
-					boy2.getObject().scale.set(8, 8, 8);
-					boy2.getObject().position.set(6, -1.5, 0);
+					boy2.getObject().scale.set(7, 7, 7);
+					boy2.getObject().position.set(6, -1, 0);
 					boy2.getObject().rotation.set(0, -Math.PI/2, 0);
 					const boy3 = this.getBoy();
-					boy3.getObject().scale.set(8, 8, 8);
-					boy3.getObject().position.set(-6, -1.5, 0);
+					boy3.getObject().scale.set(7, 7, 7);
+					boy3.getObject().position.set(-6, -1, 0);
 					boy3.getObject().rotation.set(0, Math.PI/2, 0);
 					mesh.add(boy1.getObject(), papa1.getObject(), boy2.getObject(), boy3.getObject());
 				}
 				break;
 				case 2: {
 					const boy1 = this.getBoy();
-					boy1.getObject().scale.set(8, 8, 8);
-					boy1.getObject().position.set(0, -1.5, 6);
+					boy1.getObject().scale.set(7, 7, 7);
+					boy1.getObject().position.set(0, -1, 6);
 					boy1.getObject().rotation.set(0, Math.PI, 0);
 					const papa1 = this.getPapa();
-					papa1.getObject().scale.set(8, 8, 8);
-					papa1.getObject().position.set(0, -1.2, -6);
+					papa1.getObject().scale.set(10, 10, 10);
+					papa1.getObject().position.set(0, -3, -6);
 					papa1.getObject().rotation.set(0, 0, 0);
 					const boy2 = this.getBoy();
-					boy2.getObject().scale.set(8, 8, 8);
-					boy2.getObject().position.set(6, -1.5, 0);
+					boy2.getObject().scale.set(7, 7, 7);
+					boy2.getObject().position.set(6, -1, 0);
 					boy2.getObject().rotation.set(0, -Math.PI/2, 0);
 					const papa2 = this.getPapa();
-					papa2.getObject().scale.set(8, 8, 8);
-					papa2.getObject().position.set(-6, -1.2, 0);
+					papa2.getObject().scale.set(10, 10, 10);
+					papa2.getObject().position.set(-6, -3, 0);
 					papa2.getObject().rotation.set(0,  Math.PI/2, 0);
 					mesh.add(boy1.getObject(), papa1.getObject(), boy2.getObject(), papa2.getObject());
 				}
@@ -2056,6 +2072,25 @@
 				right.position.set(8.5, 2.1, 2);
 				this.bench.add(right);
 				this.bench.scale.set(0.11, 0.11, 0.11);
+				
+				for (let i = 0; i < 3; ++i) {
+					switch (Math.floor(Math.random() * 3)) {
+					case 0: {
+						const boy1 = this.getBoy();
+						boy1.getObject().scale.set(6, 6, 6);
+						boy1.getObject().position.set((i-1)*5, -1.9, 3.2);
+						this.bench.add(boy1.getObject());
+					}
+					break;
+					case 1: {
+						const papa1 = this.getPapa();
+						papa1.getObject().scale.set(9, 9, 9);
+						papa1.getObject().position.set((i-1)*5, -4, 2.2);
+						this.bench.add(papa1.getObject());
+					}
+					break;
+					}
+				}
 			}
 			getObject() { return this.bench; }
 			getCamera() { return null; }
